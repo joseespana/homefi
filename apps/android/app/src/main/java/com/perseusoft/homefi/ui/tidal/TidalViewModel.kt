@@ -2,6 +2,7 @@ package com.perseusoft.homefi.ui.tidal
 
 import android.app.Application
 import android.widget.Toast
+import com.perseusoft.homefi.R
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.perseusoft.homefi.core.AlbumPage
@@ -320,9 +321,12 @@ class TidalViewModel(app: Application) : AndroidViewModel(app) {
 
     fun download(hit: SearchHit) = download(hit.title, "${hit.kind.name.lowercase()}/${hit.id}")
 
+    /** Queues [link]; a toast says so (a list waits behind the running download and shows nothing else yet). */
     fun download(label: String, link: String) {
         downloads.enqueue(label, listOf(link))
         _queued.update { it + link }
+        val app = getApplication<Application>()
+        Toast.makeText(app, app.getString(R.string.share_queued, label), Toast.LENGTH_SHORT).show()
     }
 
     /** Downloads every track of [key] that isn't queued yet (fetching the rest first). */

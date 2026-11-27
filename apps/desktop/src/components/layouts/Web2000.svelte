@@ -255,6 +255,7 @@
     place-items: center;
     width: 26px;
     height: 26px;
+    padding: 0;
     border-radius: 50%;
     border: 1.5px solid #8a8a8a;
     color: #6a6a6a;
@@ -291,6 +292,7 @@
     place-items: center;
     width: var(--s);
     height: var(--s);
+    padding: 0;
     border-radius: 50%;
     color: #555;
     background: linear-gradient(180deg, #fafafa, #cfcfcf);

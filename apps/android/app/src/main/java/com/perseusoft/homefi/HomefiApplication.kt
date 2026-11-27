@@ -54,6 +54,8 @@ class HomefiApplication : Application(), SingletonImageLoader.Factory {
         private set
     /** The saved Tidal answers (API cache): its budget follows the settings; the settings screens show its size. */
     lateinit var apiCache: com.perseusoft.homefi.data.ApiCache
+    /** Songs played from Tidal without downloading them. */
+    lateinit var streamCache: com.perseusoft.homefi.data.StreamCache
         private set
     lateinit var downloads: DownloadRepository
         private set
@@ -153,6 +155,7 @@ class HomefiApplication : Application(), SingletonImageLoader.Factory {
         settings = SettingsStore(this)
         apiCache = com.perseusoft.homefi.data.ApiCache(engine, settings, appScope)
         deviceForm = DeviceForm.detect(this, settings.current.tv.uiForm)
+        streamCache = com.perseusoft.homefi.data.StreamCache(this, settings, appScope)
         // album lists come grouped from the core, as the settings say (and in the phone's language)
         engine.setAlbumVersions(settings.current.albumVersions, java.util.Locale.getDefault().toLanguageTag())
         appScope.launch {

@@ -89,6 +89,8 @@
     border-radius: var(--r-md);
     box-shadow: var(--shadow);
     z-index: 20;
+    /* its own layer: WebKit draws the page's scrollbar (a layer of its own) over a popover that has none */
+    will-change: transform;
   }
   .title {
     padding: 8px 10px;

@@ -181,6 +181,8 @@ private fun SettingRows(category: TvSettingsCategory, firstRow: FocusRequester, 
     val loadingNotes = rememberLoadingTask()
     val clearingCache = rememberLoadingTask()
     val cacheBytes by app.apiCache.usedBytes.collectAsStateWithLifecycle()
+    val clearingStreams = rememberLoadingTask()
+    val streamBytes by app.streamCache.usedBytes.collectAsStateWithLifecycle()
     val settings by app.settings.settings.collectAsStateWithLifecycle()
     val account by app.account.account.collectAsStateWithLifecycle()
     val update by app.updates.state.collectAsStateWithLifecycle()
@@ -193,7 +195,12 @@ private fun SettingRows(category: TvSettingsCategory, firstRow: FocusRequester, 
     var usbGuide by remember { mutableStateOf(false) }
     // the page changes: back to its top
     LaunchedEffect(category) { state.scrollToItem(0) }
-    LaunchedEffect(category) { if (category == TvSettingsCategory.TIDAL) app.apiCache.refresh() }
+    LaunchedEffect(category) {
+        if (category == TvSettingsCategory.TIDAL) {
+            app.apiCache.refresh()
+            app.streamCache.refresh()
+        }
+    }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -244,7 +251,11 @@ private fun SettingRows(category: TvSettingsCategory, firstRow: FocusRequester, 
                     )
                 }
                 is TvSettingRow.Action -> {
-                    val shown = if (row.action == TvSettingAction.CLEAR_API_CACHE) apiCacheUsedText(cacheBytes) else actionValue(row, settings, account != null, update.status, update.release?.version)
+                    val shown = when (row.action) {
+                        TvSettingAction.CLEAR_API_CACHE -> apiCacheUsedText(cacheBytes)
+                        TvSettingAction.CLEAR_STREAM_CACHE -> apiCacheUsedText(streamBytes)
+                        else -> actionValue(row, settings, account != null, update.status, update.release?.version)
+                    }
                     SettingLine(
                         row, enabled, rowModifier,
                         onFocused = rowFocus,
@@ -253,6 +264,7 @@ private fun SettingRows(category: TvSettingsCategory, firstRow: FocusRequester, 
                             TvSettingAction.CHECK_UPDATES -> update.status == UpdateStatus.CHECKING
                             TvSettingAction.WHATS_NEW -> loadingNotes.active
                             TvSettingAction.CLEAR_API_CACHE -> clearingCache.active
+                            TvSettingAction.CLEAR_STREAM_CACHE -> clearingStreams.active
                             else -> false
                         },
                         onClick = {
@@ -266,6 +278,7 @@ private fun SettingRows(category: TvSettingsCategory, firstRow: FocusRequester, 
                                 TvSettingAction.CHECK_UPDATES -> if (app.updates.enabled) app.updates.check(manual = true)
                                 TvSettingAction.WHATS_NEW -> loadingNotes.run { app.whatsNew.latest()?.let { app.whatsNew.show(listOf(it)) } }
                                 TvSettingAction.CLEAR_API_CACHE -> if (cacheBytes != 0L) clearingCache.run { app.apiCache.clear() }
+                                TvSettingAction.CLEAR_STREAM_CACHE -> if (streamBytes != 0L && !clearingStreams.active) clearingStreams.run { app.streamCache.clear() }
                             }
                         },
                         value = { focused -> if (shown != null) ValueText(shown, focused, arrows = false) else Icon(Icons.Rounded.ChevronRight, null, tint = if (focused) LocalTvLook.current.onFocus else LocalTvLook.current.ink2, modifier = Modifier.size(20.dp)) },
@@ -334,7 +347,7 @@ private fun actionValue(row: TvSettingRow.Action, settings: AppSettings, signedI
         }
         TvSettingAction.WHATS_NEW -> BuildConfig.VERSION_NAME
         // shown from the app's ApiCache by the row itself
-        TvSettingAction.CLEAR_API_CACHE -> null
+        TvSettingAction.CLEAR_API_CACHE, TvSettingAction.CLEAR_STREAM_CACHE -> null
     }
 }
 

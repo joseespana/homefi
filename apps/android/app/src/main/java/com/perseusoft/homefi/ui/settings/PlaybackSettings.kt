@@ -50,6 +50,14 @@ internal fun PlaybackSettings() {
     val s by store.crossfade.collectAsStateWithLifecycle()
     val unavailable by Crossfading.unavailable.collectAsStateWithLifecycle()
     val set: (CrossfadeSettings) -> Unit = { store.setCrossfade(crossfadeClamped(it)) }
+    val app by store.settings.collectAsStateWithLifecycle()
+
+    SettingsGroup(title = stringResource(R.string.resume_title)) {
+        SwitchRow(
+            stringResource(R.string.resume_on), app.resumePlayback,
+            hint = stringResource(R.string.resume_on_hint),
+        ) { on -> store.update { it.copy(resumePlayback = on) } }
+    }
 
     SettingsGroup(title = stringResource(R.string.crossfade_title)) {
         SwitchRow(

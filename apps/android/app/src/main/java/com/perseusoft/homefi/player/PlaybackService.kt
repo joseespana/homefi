@@ -31,6 +31,15 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import com.perseusoft.homefi.core.ResumeQueue
+import com.perseusoft.homefi.core.ResumeSong
+import com.perseusoft.homefi.core.clearResumeQueue
+import com.perseusoft.homefi.core.loadResumeQueue
+import com.perseusoft.homefi.core.saveResumeQueue
 import com.perseusoft.homefi.data.AppEntry
 import com.perseusoft.homefi.R
 import com.perseusoft.homefi.homefi
@@ -107,6 +116,8 @@ class PlaybackService : MediaLibraryService() {
         session = MediaLibrarySession.Builder(this, carDecks[0], Callback(this, CarLibrary(homefi), scope, ::carConnected))
             .setSessionActivity(open)
             .build()
+        // what was playing when the app closed comes back, paused
+        LastQueue.restore(this, first, scope)
     }
 
     /** The listeners every deck carries (the active one acts, the other stays quiet). */
@@ -114,7 +125,7 @@ class PlaybackService : MediaLibraryService() {
         val fader = crossfader ?: return
         val isActive = { fader.player === player }
         player.addListener(SkipUndecodable(player, isActive))
-        player.addListener(LastQueue.Saver(this, player, isActive))
+        player.addListener(LastQueue.Saver(this, player, isActive, scope))
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isActive() && !isPlaying) AudioTap.reset()
@@ -334,9 +345,10 @@ class PlaybackService : MediaLibraryService() {
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-            val last = LastQueue.load(context)
-                ?: return Futures.immediateFailedFuture(UnsupportedOperationException("nothing to resume"))
-            return Futures.immediateFuture(last)
+            return future {
+                withContext(Dispatchers.IO) { LastQueue.load(context) }?.items
+                    ?: throw UnsupportedOperationException("nothing to resume")
+            }
         }
     }
 }
@@ -353,37 +365,121 @@ private const val SILENCE_MIN_US = 200_000L
 private const val SILENCE_KEEP_US = 20_000L
 private const val SILENCE_LEVEL: Short = 33
 
-/** Persists the queue (local files only) so playback can be resumed later. */
-private object LastQueue {
-    private const val PREFS = "last_queue"
-    private const val MAX_ITEMS = 500
+/**
+ * "Resume where you left off" (the rule is the core's `homefi_core::resume`, the same as the computer and the iPhone):
+ * the active deck's queue, song and second are saved when they change and every few seconds of listening; the service
+ * puts them back, paused, when it starts with nothing to play, and hands them to "Play" on headphones or the lock
+ * screen. Library files and TIDAL songs both come back (a TIDAL song is fetched again when it plays).
+ */
+internal object LastQueue {
+    private const val FILE = "resume.json"
+    /** While playing, the second is saved this often. */
+    private const val POSITION_EVERY_MS = 10_000L
 
-    class Saver(private val context: Context, private val player: Player, private val isActive: () -> Boolean) : Player.Listener {
+    private fun file(context: Context) = File(context.filesDir, FILE).absolutePath
+
+    private fun enabled(context: Context) = context.homefi.settings.settings.value.resumePlayback
+
+    class Saver(
+        private val context: Context,
+        private val player: Player,
+        private val isActive: () -> Boolean,
+        private val scope: CoroutineScope,
+    ) : Player.Listener {
+        private var ticker: Job? = null
+
         override fun onEvents(player: Player, events: Player.Events) {
-            if (isActive() && events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED, Player.EVENT_IS_PLAYING_CHANGED)) {
+            if (!isActive()) return
+            if (events.containsAny(
+                    Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED, Player.EVENT_IS_PLAYING_CHANGED,
+                    Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED,
+                )
+            ) {
                 save()
+            }
+            if (events.contains(Player.EVENT_IS_PLAYING_CHANGED)) {
+                ticker?.cancel()
+                ticker = if (player.isPlaying) {
+                    scope.launch {
+                        while (true) {
+                            delay(POSITION_EVERY_MS)
+                            if (isActive()) save()
+                        }
+                    }
+                } else {
+                    null
+                }
             }
         }
 
+        /** Read on the main thread (the player's), written on IO. */
         private fun save() {
-            val ids = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
-            val files = ids.filter(::isFilePath).take(MAX_ITEMS)
-            val index = files.indexOf(player.currentMediaItem?.mediaId).coerceAtLeast(0)
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString("ids", files.joinToString("\n"))
-                .putInt("index", index)
-                .putLong("position", player.currentPosition.coerceAtLeast(0))
-                .apply()
+            val path = file(context)
+            if (!enabled(context)) {
+                scope.launch(Dispatchers.IO) { runCatching { clearResumeQueue(path) } }
+                return
+            }
+            val songs = (0 until player.mediaItemCount).map { song(player.getMediaItemAt(it)) }
+            val queue = ResumeQueue(
+                songs = songs,
+                index = player.currentMediaItemIndex.coerceAtLeast(0).toUInt(),
+                positionMs = player.currentPosition.coerceAtLeast(0).toULong(),
+                shuffle = player.shuffleModeEnabled,
+                repeat = when (player.repeatMode) {
+                    Player.REPEAT_MODE_ALL -> "all"
+                    Player.REPEAT_MODE_ONE -> "one"
+                    else -> "off"
+                },
+            )
+            scope.launch(Dispatchers.IO) { runCatching { saveResumeQueue(path, queue) } }
+        }
+
+        private fun song(item: MediaItem): ResumeSong {
+            val m = item.mediaMetadata
+            val id = item.mediaId
+            return ResumeSong(
+                path = id.takeIf(::isFilePath),
+                tidalId = tidalId(id),
+                title = m.title?.toString().orEmpty(),
+                artist = m.artist?.toString().orEmpty(),
+                album = m.albumTitle?.toString().orEmpty(),
+                coverUrl = m.artworkUri?.toString(),
+                durationMs = m.durationMs?.takeIf { it > 0 }?.toULong(),
+            )
         }
     }
 
-    fun load(context: Context): MediaSession.MediaItemsWithStartPosition? {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val ids = prefs.getString("ids", null)?.split("\n")?.filter { it.isNotBlank() && File(it).exists() }
-        if (ids.isNullOrEmpty()) return null
+    /** What was playing, as it can play now, with its shuffle and repeat. */
+    class Saved(val items: MediaSession.MediaItemsWithStartPosition, val shuffle: Boolean, val repeatMode: Int)
+
+    /** Off the main thread: it reads a file and checks the songs' files. */
+    fun load(context: Context): Saved? {
+        if (!enabled(context)) return null
+        val saved = loadResumeQueue(file(context)) ?: return null
         val library = context.homefi.library
-        val items = ids.map { path -> library.find(path)?.toMediaItem() ?: fileMediaItem(path) }
-        val index = prefs.getInt("index", 0).coerceIn(0, items.lastIndex)
-        return MediaSession.MediaItemsWithStartPosition(items, index, prefs.getLong("position", 0))
+        val items = saved.songs.map { song ->
+            song.path?.let { path -> library.find(path)?.toMediaItem() ?: fileMediaItem(path) }
+                ?: tidalMediaItem(song.tidalId.orEmpty(), song.title, song.artist, song.album, song.coverUrl)
+        }
+        if (items.isEmpty()) return null
+        val index = saved.index.toInt().coerceIn(0, items.lastIndex)
+        val repeat = when (saved.repeat) {
+            "all" -> Player.REPEAT_MODE_ALL
+            "one" -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+        return Saved(MediaSession.MediaItemsWithStartPosition(items, index, saved.positionMs.toLong()), saved.shuffle, repeat)
+    }
+
+    /** Puts what was playing into [player], paused, unless something already plays there. */
+    fun restore(context: Context, player: Player, scope: CoroutineScope) {
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) { load(context) } ?: return@launch
+            if (player.mediaItemCount > 0) return@launch
+            val start = saved.items
+            player.setMediaItems(start.mediaItems, start.startIndex, start.startPositionMs)
+            player.shuffleModeEnabled = saved.shuffle
+            player.repeatMode = saved.repeatMode
+        }
     }
 }

@@ -166,6 +166,8 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
+    /* its own layer: WebKit draws the page's scrollbar (a layer of its own) over a popover that has none */
+    will-change: transform;
   }
   .up .pop {
     top: auto;

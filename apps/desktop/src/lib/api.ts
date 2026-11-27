@@ -363,6 +363,10 @@ export interface Settings {
   lazy_lists: boolean;
   /** Disk space for saved Tidal answers (the API cache), in MB; 0 keeps none. */
   api_cache_mb: number;
+  /** Days a song played from Tidal stays cached after its last play; 0: until the cache is full. */
+  stream_cache_days: number;
+  /** Opening the app brings back what was playing, paused where it was. */
+  resume_playback: boolean;
   share: ShareSettings;
   /** Version of the personal-use notice accepted before connecting Tidal; 0 = never. */
   tidal_terms_accepted: number;
@@ -1612,6 +1616,8 @@ export const api = {
   apiCacheUsage: () => invoke<number>("api_cache_usage"),
   /** Deletes every saved Tidal answer (never downloads or the library). */
   clearApiCache: () => invoke<void>("clear_api_cache"),
+  streamCacheUsage: () => invoke<number>("stream_cache_usage"),
+  clearStreamCache: () => invoke<number>("clear_stream_cache"),
   search: (query: string) => invoke<SearchResults>("search", { query }),
   tidalLibraryPage: (kind: LibraryKind, offset = 0, rest = false) => invoke<HitPage>("tidal_library_page", { kind, offset, rest }),
   /** The whole collection, every page. */

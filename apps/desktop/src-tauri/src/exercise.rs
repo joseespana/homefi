@@ -1531,6 +1531,12 @@ pub fn exercise_hot_points(workout: ex::Workout) -> Vec<ex::HotPoint> {
     ex::hot_points(&workout)
 }
 
+/// What a ride came to after `elapsed_s` seconds: parts done and about how far (for the summary).
+#[tauri::command]
+pub fn exercise_recap(workout: ex::Workout, bike: ex::BikeProfile, elapsed_s: u32) -> ex::RideRecap {
+    ex::recap(&workout, &bike.clamped(), elapsed_s)
+}
+
 /// The target of an RPM range in the bike's unit (RPM until the speed is calibrated).
 #[tauri::command]
 pub fn exercise_shown_target(bike: ex::BikeProfile, min_rpm: u16, max_rpm: u16) -> ex::ShownTarget {

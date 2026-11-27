@@ -377,6 +377,8 @@ struct Engine {
     order: Vec<usize>,
     /// Position in `order` of the track being decoded.
     decoding: Option<usize>,
+    /// Loaded without playing at this second (a queue brought back when the app opens): Play starts there.
+    cue_ms: Option<u64>,
 
     /// The track being decoded.
     deck: Option<Deck>,
@@ -442,6 +444,7 @@ impl Engine {
             best_rates: BestRates::default(),
             order: Vec::new(),
             decoding: None,
+            cue_ms: None,
             deck: None,
             source_eof: false,
             output: None,
@@ -516,6 +519,7 @@ impl Engine {
                     }
                     self.close();
                     self.decoding = Some(pos);
+                    self.cue_ms = Some(position_ms).filter(|&ms| ms > 0);
                     self.status = Status::Stopped;
                 }
             }
@@ -564,6 +568,8 @@ impl Engine {
                     self.skip_to(pos);
                 }
             }
+            // loaded without playing: the seek moves where Play will start, it doesn't play
+            Command::Seek(ms) if self.cue_ms.is_some() && self.output.is_none() => self.cue_ms = Some(ms),
             Command::Seek(ms) => {
                 if let Some(pos) = self.current_pos() {
                     let was_paused = self.status == Status::Paused;
@@ -763,7 +769,8 @@ impl Engine {
                 // finished queue: start over
                 let pos =
                     if self.status == Status::Stopped && self.output.is_none() && self.source_eof { 0 } else { pos };
-                self.start(pos, 0);
+                let from_ms = self.cue_ms.take().unwrap_or(0);
+                self.start(pos, from_ms);
             }
             _ => {}
         }
@@ -778,6 +785,7 @@ impl Engine {
     }
 
     fn close(&mut self) {
+        self.cue_ms = None;
         self.meters.tap.clear();
         self.output = None;
         self.best_rates.clear();
@@ -1384,7 +1392,7 @@ impl Engine {
     }
 
     fn position_ms(&self) -> u64 {
-        let Some(seg) = self.segments.front() else { return 0 };
+        let Some(seg) = self.segments.front() else { return self.cue_ms.unwrap_or(0) };
         let Some(rate) = self.output.as_ref().map(|o| o.rate as u64) else { return seg.start_ms };
         let played = self.shared.frames_played.load(Ordering::Relaxed);
         seg.start_ms + (played.saturating_sub(seg.start_frame) + seg.skipped_frames) * 1000 / rate.max(1)
@@ -1643,6 +1651,27 @@ mod tests {
         assert!(e.parked.is_none());
         assert!(e.error.is_some());
         assert_eq!(e.status, Status::Stopped);
+    }
+
+    #[test]
+    fn a_queue_loaded_without_playing_starts_where_it_was_left() {
+        let (_tx, rx) = mpsc::channel();
+        let listener: Listener = Arc::new(|_: &Snapshot| {});
+        let mut e = Engine::new(rx, 0.5, None, listener, Default::default(), Default::default());
+        let queue = vec![PathBuf::from("/nowhere/a.flac"), PathBuf::from("/nowhere/b.flac")];
+        e.handle(Command::Load { queue, start: 1, position_ms: 42_000, play: false });
+        assert!(e.output.is_none(), "nothing opens the device before Play");
+        assert_eq!((e.status, e.current_pos(), e.position_ms()), (Status::Stopped, Some(1), 42_000));
+        // a seek before Play only moves where it will start
+        e.handle(Command::Seek(50_000));
+        assert!(e.output.is_none());
+        assert_eq!(e.position_ms(), 50_000);
+        // Play starts there (parked here, so it only remembers the spot)
+        e.handle(Command::Park(true));
+        e.cue_ms = Some(50_000);
+        e.handle(Command::Play);
+        assert_eq!(e.parked.as_ref().and_then(|p| p.resume), Some((1, 50_000)));
+        assert_eq!(e.cue_ms, None);
     }
 
     #[test]

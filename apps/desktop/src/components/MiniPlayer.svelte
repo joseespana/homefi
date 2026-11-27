@@ -293,6 +293,7 @@
   .play {
     width: 34px;
     height: 34px;
+    padding: 0;
     border-radius: 50%;
     display: grid;
     place-items: center;
@@ -417,6 +418,8 @@
 
   /* Retro Amp: the late-90s mini bar, bevelled, with a green LCD */
   .skin-retro_amp {
+    /* a muted speaker on the skin's pale buttons */
+    --m-muted-on: #c62828;
     --m-bg: linear-gradient(180deg, #34344a, #1e1e2c);
     --m-text: #00e000;
     --m-muted: #00a000;
@@ -448,7 +451,7 @@
     font-size: 12.5px;
     text-transform: uppercase;
   }
-  .skin-retro_amp .key,
+  .skin-retro_amp :global(.key),
   .skin-retro_amp .play {
     width: 28px;
     height: 22px;
@@ -501,7 +504,7 @@
     border: 2px solid #fff;
     box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
   }
-  .skin-luna .key {
+  .skin-luna :global(.key) {
     border-radius: 50%;
     background: radial-gradient(circle at 35% 30%, #c9dcff, #3a7be8 60%, #1b4fb7);
     border: 1px solid rgb(255 255 255 / 0.7);
@@ -515,6 +518,8 @@
 
   /* Aluminum: brushed metal around a pale LCD */
   .skin-aluminum {
+    /* a muted speaker on the skin's pale buttons */
+    --m-muted-on: #c62828;
     --m-bg: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.07) 0 1px, rgb(0 0 0 / 0.035) 1px 2px), linear-gradient(180deg, #e6e6e6, #b3b3b3);
     --m-text: #1e1e1e;
     --m-muted: #4a4a4a;
@@ -535,7 +540,7 @@
     border: 1px solid #8c8c8c;
     box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.18);
   }
-  .skin-aluminum .key,
+  .skin-aluminum :global(.key),
   .skin-aluminum .play {
     border-radius: 50%;
     color: #2e2e2e;
@@ -543,7 +548,7 @@
     border: 1px solid #6e6e6e;
     box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgb(0 0 0 / 0.25);
   }
-  .skin-aluminum .key {
+  .skin-aluminum :global(.key) {
     width: 28px;
     height: 28px;
   }
@@ -553,6 +558,8 @@
 
   /* Web 2000: charcoal, glossy orange play, lime progress */
   .skin-web2000 {
+    /* a muted speaker on the skin's pale buttons */
+    --m-muted-on: #c62828;
     --m-bg: linear-gradient(180deg, #4a4a4e, #333336);
     --m-text: #f2f2f2;
     --m-muted: #c4c4c4;
@@ -574,7 +581,7 @@
     color: #fff;
     box-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
   }
-  .skin-web2000 .key {
+  .skin-web2000 :global(.key) {
     width: 26px;
     height: 26px;
     border-radius: 50%;

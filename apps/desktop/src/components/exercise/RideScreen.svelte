@@ -146,7 +146,7 @@
         <Icon name={exercise.playing ? "pause" : "play"} size={24} />
       </button>
       <button type="button" class="skip" title="Skip to the next part [N]" aria-label="Skip to the next part" disabled={lastPart} onclick={() => exercise.skip()}><Icon name="next" size={18} /></button>
-      <EndButton onend={() => exercise.stop()} />
+      <EndButton onend={() => exercise.end()} />
     </header>
 
     <section class="main">
@@ -250,7 +250,7 @@
           <p class="where"><b style:color={color}>{zoneName(view.kind)}</b> · {clock(timer)} left</p>
           <div class="acts">
             <button type="button" class="resume" bind:this={resume} onclick={() => exercise.pause()}><Icon name="play" size={18} />Resume</button>
-            <button type="button" class="btn tonal" onclick={() => exercise.stop()}>End ride</button>
+            <button type="button" class="btn tonal" disabled={exercise.ending} aria-busy={exercise.ending} onclick={() => exercise.end()}>{#if exercise.ending}<Spinner size={16} />Ending…{:else}End ride{/if}</button>
           </div>
         </div>
       </div>

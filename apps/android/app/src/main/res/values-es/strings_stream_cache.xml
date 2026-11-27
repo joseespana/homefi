@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stream_cache_title">Canciones escuchadas de Tidal</string>
+    <string name="stream_cache_days">Guardarlas durante</string>
+    <string name="stream_cache_days_hint">Una canción que escuchas sin descargarla se guarda un tiempo, para que al volver a ponerla empiece al instante y sin usar internet. Se borra sola este tiempo después de la última vez que la escuchaste, y las más viejas se van primero si se acaba el espacio. Tus descargas y tu biblioteca nunca se tocan.</string>
+    <string name="stream_cache_day_count">%1$d d</string>
+    <string name="stream_cache_until_full">Hasta llenarse</string>
+    <string name="stream_cache_clear">Limpiar caché</string>
+    <string name="stream_cache_clear_title">Limpiar canciones escuchadas</string>
+    <string name="stream_cache_clear_hint">Se conserva lo que está sonando. Esas canciones vuelven a venir de Tidal la próxima vez.</string>
+    <string name="stream_cache_clear_failed">No se pudieron limpiar las canciones escuchadas. Inténtalo de nuevo.</string>
+    <string name="stream_cache_keywords">caché almacenamiento espacio disco liberar limpiar streaming canciones escuchadas borrar días</string>
+</resources>

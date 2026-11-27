@@ -30,6 +30,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material3.Icon
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
@@ -51,10 +54,16 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.perseusoft.homefi.R
+import com.perseusoft.homefi.core.RideSongSource
+import com.perseusoft.homefi.data.RideOffline
+import com.perseusoft.homefi.data.source
+import com.perseusoft.homefi.ui.exercise.recapDistance
+import com.perseusoft.homefi.ui.exercise.recapLead
 import com.perseusoft.homefi.homefi
 import com.perseusoft.homefi.player.exercise.RideUi
 import com.perseusoft.homefi.tv.RideWebView
@@ -270,7 +279,38 @@ private fun RidePlan(state: RideUi.Preview, session: com.perseusoft.homefi.playe
             TvPill(stringResource(R.string.ex_start), { if (ready) session.start(state.built) }, Modifier.tvInitialFocus().tvLeftToDrawer(), icon = Icons.Rounded.PlayArrow, primary = true, height = 38.dp)
             TvPill(stringResource(R.string.ex_another_mix), { if (ready) session.rebuild() }, icon = Icons.Rounded.AutoAwesome, height = 38.dp, busy = !ready)
             TvPill(stringResource(R.string.ex_change), { if (ready) session.backToSetup() }, height = 38.dp)
+            // the ride's songs on this TV, to ride it with no internet (the phone's RideOfflineButton, for the D-pad)
+            val songs = remember(plan) { plan.songs.map { it.source() } }
+            TvRideOffline(key = state.saved?.id ?: state.built.playlist.id, name = state.saved?.name ?: state.built.playlist.name, songs = songs)
         }
+    }
+}
+
+/** "Download for offline" on the TV: the missing songs go to the download queue; a spinner and "3 of 12" while they come. */
+@Composable
+private fun TvRideOffline(key: String, name: String, songs: List<RideSongSource>) {
+    val app = LocalContext.current.homefi
+    val look = LocalTvLook.current
+    val flow = remember(key, songs) { app.rideDownloads.state(key, songs) }
+    when (val offline = flow.collectAsStateWithLifecycle(RideOffline.Empty).value) {
+        RideOffline.Empty -> Unit
+        RideOffline.Ready -> Row(Modifier.height(38.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(Icons.Rounded.CloudDone, null, tint = look.ink2)
+            Text(stringResource(R.string.rides_offline_ready), style = TvType.body, color = look.ink2)
+        }
+        is RideOffline.Missing -> TvPill(
+            stringResource(R.string.rides_offline_get), { app.rideDownloads.download(key, name, songs) },
+            icon = Icons.Rounded.Download, height = 38.dp,
+            description = pluralStringResource(R.plurals.rides_offline_missing, offline.count, offline.count),
+        )
+        is RideOffline.Downloading -> TvPill(
+            if (offline.started) {
+                stringResource(R.string.rides_offline_progress, (offline.done + 1).coerceAtMost(offline.of), offline.of)
+            } else {
+                stringResource(R.string.rides_offline_waiting)
+            },
+            {}, height = 38.dp, busy = true,
+        )
     }
 }
 
@@ -344,19 +384,35 @@ fun TvRideOverlay() {
 private fun RideDone(state: RideUi.Finished, session: com.perseusoft.homefi.player.exercise.RideSession) {
     val look = LocalTvLook.current
     val plan = state.plan
-    val segments = plan.workout.segments
+    val recap = state.recap
+    val numbers = listOf(
+        stringResource(R.string.ex_stat_time) to clockText(recap.elapsedS.toInt()),
+        stringResource(R.string.ex_stat_distance) to recapDistance(recap),
+        stringResource(R.string.ex_stat_parts) to stringResource(R.string.ex_stat_parts_value, recap.partsDone.toInt(), recap.partsTotal.toInt()),
+        stringResource(R.string.ex_stat_cadence) to stringResource(R.string.ex_stat_cadence_value, recap.averageRpm.toInt()),
+        stringResource(R.string.ex_stat_climbs) to "${recap.climbsDone}",
+        stringResource(R.string.ex_stat_sprints) to "${recap.sprintsDone}",
+    )
     Column(Modifier.fillMaxSize().padding(tvSafePadding()).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(if (state.completed) R.string.ex_done else R.string.ex_ended), style = TvType.title, color = look.ink)
-        MountainProfile(plan.profile, null, Modifier.fillMaxWidth().height(PLAN_MOUNTAIN_HEIGHT), segments = segments)
-        Text(
-            "${stringResource(R.string.ex_stat_time)}: ${clockText(state.elapsedS)}   ·   ${stringResource(R.string.ex_stat_songs)}: ${plan.songs.size}",
-            style = TvType.section, color = look.ink,
-        )
+        Text(stringResource(if (recap.completed) R.string.ex_done else R.string.ex_ended), style = TvType.title, color = look.ink)
+        Text(recapLead(recap), style = TvType.section, color = look.ink2)
+        MountainProfile(plan.profile, state.marker, Modifier.fillMaxWidth().height(PLAN_MOUNTAIN_HEIGHT), segments = plan.workout.segments)
+        Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+            numbers.forEach { (label, value) ->
+                Column {
+                    Text(value, style = TvType.title, color = look.ink)
+                    Text(label, style = TvType.secondary, color = look.ink3)
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TvPill(stringResource(R.string.ex_again), session::again, Modifier.tvInitialFocus(), icon = Icons.Rounded.PlayArrow, primary = true, height = 38.dp)
             TvPill(stringResource(R.string.tv_train_done), session::leave, height = 38.dp)
         }
-        Text(stringResource(R.string.ex_guide), style = TvType.secondary, color = look.ink3)
+        Text(
+            stringResource(if (recap.calibrated) R.string.ex_recap_note else R.string.ex_recap_note_typical) + " " + stringResource(R.string.ex_guide),
+            style = TvType.secondary, color = look.ink3,
+        )
     }
 }
 

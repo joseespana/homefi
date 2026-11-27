@@ -35,7 +35,6 @@ import com.perseusoft.homefi.core.djPhaseOffsetMs
 import com.perseusoft.homefi.core.djSyncTempo
 import com.perseusoft.homefi.player.EqAudioProcessor
 import com.perseusoft.homefi.player.EqSlot
-import com.perseusoft.homefi.player.TidalStreams
 import com.perseusoft.homefi.player.fileMediaItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -56,7 +55,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.io.File
 import kotlin.math.pow
 
 /** Gain of a killed EQ band (dB); the core's `EQ_KILL_DB`. */
@@ -298,7 +296,7 @@ class DjSession(private val app: HomefiApplication) {
             val path = when (source) {
                 is DjSource.Local -> source.path
                 is DjSource.Tidal -> try {
-                    app.engine.fetchStream(source.id, File(app.cacheDir, TidalStreams.STREAM_DIR).absolutePath)
+                    app.engine.fetchStream(source.id, app.streamCache.dir.absolutePath)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

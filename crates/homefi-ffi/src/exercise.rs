@@ -310,10 +310,11 @@ pub fn exercise_shown_target(bike: BikeProfile, min_rpm: u16, max_rpm: u16) -> S
     ex::BikeProfile::from(bike).target(ex::RpmRange { min_rpm, max_rpm }).into()
 }
 
-/// The knob position (1..=levels) for an effort 1..=10; `None` when the bike's levels are unknown.
+/// The knob position (1..=levels) for an effort 1..=10 pedaled at `rpm` (slow legs: a heavier knob); `None`
+/// when the bike's levels are unknown.
 #[uniffi::export]
-pub fn exercise_bike_level(bike: BikeProfile, effort: u8) -> Option<u8> {
-    ex::BikeProfile::from(bike).level(effort)
+pub fn exercise_bike_level(bike: BikeProfile, effort: u8, rpm: u16) -> Option<u8> {
+    ex::BikeProfile::from(bike).level(effort, rpm)
 }
 
 /// km/h per RPM from one reading (`speed` in the console's unit while pedaling `rpm`); `None` for a console
@@ -1065,6 +1066,45 @@ impl From<HotPoint> for ex::HotPoint {
 #[uniffi::export]
 pub fn exercise_hot_points(workout: RideWorkout) -> Vec<HotPoint> {
     ex::hot_points(&ex::Workout::from(workout)).into_iter().map(Into::into).collect()
+}
+
+/// What a ride came to (`homefi_core::exercise::recap`).
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct RideRecap {
+    /// The whole ride was ridden.
+    pub completed: bool,
+    pub elapsed_s: u32,
+    pub total_s: u32,
+    /// Parts ridden to their end, of `parts_total`.
+    pub parts_done: u32,
+    pub parts_total: u32,
+    pub climbs_done: u32,
+    pub sprints_done: u32,
+    /// About this far (one decimal): km, or miles when `miles`.
+    pub distance: f32,
+    pub miles: bool,
+    /// The distance uses the bike's calibration (else a typical bike's).
+    pub calibrated: bool,
+    pub average_rpm: u16,
+}
+
+/// The recap of `workout` after `elapsed_s` seconds on `bike`: parts done and about how far.
+#[uniffi::export]
+pub fn exercise_recap(workout: RideWorkout, bike: BikeProfile, elapsed_s: u32) -> RideRecap {
+    let r = ex::recap(&ex::Workout::from(workout), &ex::BikeProfile::from(bike).clamped(), elapsed_s);
+    RideRecap {
+        completed: r.completed,
+        elapsed_s: r.elapsed_s,
+        total_s: r.total_s,
+        parts_done: r.parts_done,
+        parts_total: r.parts_total,
+        climbs_done: r.climbs_done,
+        sprints_done: r.sprints_done,
+        distance: r.distance,
+        miles: r.miles,
+        calibrated: r.calibrated,
+        average_rpm: r.average_rpm,
+    }
 }
 
 /// The beat the rider pedals to: stroke `n` is at `first_beat_ms + n * stroke_ms` of the song.
@@ -2041,7 +2081,10 @@ mod tests {
         assert_eq!((shown.unit, shown.rpm, shown.value), (TargetUnit::Kph, 75, 18.8));
         assert_eq!(exercise_shown_target(BikeProfile { kph_per_rpm: 0.0, ..bike }, 70, 80).unit, TargetUnit::Rpm);
         assert_eq!(
-            (exercise_bike_level(bike, 10), exercise_bike_level(BikeProfile { resistance_levels: 0, ..bike }, 5)),
+            (
+                exercise_bike_level(bike, 10, 80),
+                exercise_bike_level(BikeProfile { resistance_levels: 0, ..bike }, 5, 80)
+            ),
             (Some(8), None)
         );
         assert_eq!(exercise_calibrate(ConsoleUnit::Kph, 80, 22.0), Some(0.275));

@@ -83,7 +83,34 @@ pub enum StreamEvent {
 }
 
 pub fn cache_dir(state: &AppState) -> PathBuf {
-    state.settings_path.with_file_name("stream-cache")
+    state.settings_path.with_file_name(CACHE_DIR)
+}
+
+/// The stream cache inside the app folder `app_dir` (before the state exists).
+pub fn cache_dir_in(app_dir: &Path) -> PathBuf {
+    app_dir.join(CACHE_DIR)
+}
+
+const CACHE_DIR: &str = "stream-cache";
+
+/// What the stream cache keeps through a trim or a clear: the player's queue (the song playing included).
+fn in_use(state: &AppState) -> Vec<PathBuf> {
+    state.player.snapshot().queue.to_vec()
+}
+
+/// Bytes the songs played from Tidal take in the cache now.
+#[tauri::command]
+pub async fn stream_cache_usage(state: tauri::State<'_, AppState>) -> Result<u64, String> {
+    let dir = cache_dir(&state);
+    tokio::task::spawn_blocking(move || stream_cache::usage(&dir)).await.map_err(crate::commands::err)
+}
+
+/// Deletes the songs played from Tidal from the cache, except what is playing or queued.
+/// Downloads and the library are elsewhere and never touched.
+#[tauri::command]
+pub async fn clear_stream_cache(state: tauri::State<'_, AppState>) -> Result<u64, String> {
+    let (dir, keep) = (cache_dir(&state), in_use(&state));
+    tokio::task::spawn_blocking(move || stream_cache::clear(&dir, &keep)).await.map_err(crate::commands::err)
 }
 
 /// Plays `items` in order, fetching from Tidal as the queue advances. Any
@@ -233,6 +260,32 @@ fn feed_tail(app: AppHandle, items: Vec<StreamItem>, generation: u64) {
     });
 }
 
+/// The rest of a resumed stream (see `crate::resume`): shown as still to come, and fetched only once the player plays,
+/// so opening the app with no internet doesn't fail them one by one.
+pub(crate) fn resume_tail(app: AppHandle, items: Vec<StreamItem>) {
+    if items.is_empty() {
+        return;
+    }
+    let state = app.state::<AppState>();
+    let generation = state.stream_generation.fetch_add(1, Ordering::SeqCst) + 1;
+    set_upcoming(&app, &items);
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        while state.stream_generation.load(Ordering::SeqCst) == generation {
+            if state.player.snapshot().status == homefi_player::Status::Playing {
+                feed_tail(app.clone(), items, generation);
+                return;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    });
+}
+
+/// The TIDAL song a stream-cache file is the copy of (`<cache>/<id>.<ext>`).
+pub(crate) fn tidal_id_of(cache: &Path, path: &Path) -> Option<String> {
+    (path.parent() == Some(cache)).then(|| path.file_stem()?.to_str().map(str::to_owned)).flatten()
+}
+
 /// Adds tracks to the queue without interrupting what plays: at the end, or
 /// right after the current track (`next`). Tidal tracks are fetched first, one
 /// by one in order; an empty queue starts playing.
@@ -298,7 +351,7 @@ pub fn add_to_queue(player: &homefi_player::Player, path: PathBuf, next: bool, n
     }
 }
 
-async fn resolve<R: Runtime>(app: &AppHandle<R>, item: &StreamItem) -> Result<PathBuf, String> {
+pub(crate) async fn resolve<R: Runtime>(app: &AppHandle<R>, item: &StreamItem) -> Result<PathBuf, String> {
     let path = fetch_or_local(app, item).await?;
     crate::sound::remember(app, &path, item.source.clone(), Some(item.id.clone()).filter(|id| !id.is_empty()));
     Ok(path)
@@ -312,8 +365,9 @@ pub(crate) async fn fetch_or_local<R: Runtime>(app: &AppHandle<R>, item: &Stream
     let state = app.state::<AppState>();
     let dir = cache_dir(&state);
     let path = fetch(&state, &dir, &item.id).await.map_err(crate::commands::err)?;
-    let keep: Vec<PathBuf> = state.player.snapshot().queue.to_vec();
-    tokio::task::spawn_blocking(move || stream_cache::trim(&dir, CACHE_LIMIT, &keep));
+    let keep = in_use(&state);
+    let max_age = stream_cache::max_age(state.settings().stream_cache_days);
+    tokio::task::spawn_blocking(move || stream_cache::trim(&dir, CACHE_LIMIT, max_age, &keep));
     Ok(path)
 }
 

@@ -24,6 +24,7 @@ pub mod model;
 pub mod presets;
 pub mod preview;
 pub mod profile;
+pub mod recap;
 pub mod ride;
 pub mod settings;
 pub mod swap;
@@ -48,6 +49,7 @@ pub use model::{
 pub use presets::{apply_climb_steps, beginner_caps, climb_steps, preset};
 pub use preview::{preview_window, PreviewWindow, PREVIEW_MS};
 pub use profile::{elevation_at, hot_points, profile, HotPoint, ProfilePoint};
+pub use recap::{recap, RideRecap};
 pub use ride::{
     Callout, CalloutKind, Cue, IntervalPhase, IntervalView, NextView, PulseView, RideClock, RideView, StepView, CHEERS,
 };

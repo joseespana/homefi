@@ -24,6 +24,7 @@ import com.perseusoft.homefi.core.ShareQueueOrder
 import com.perseusoft.homefi.core.ShareSkipMode
 import com.perseusoft.homefi.data.AmbientStyle
 import com.perseusoft.homefi.data.ApiCacheDefaults
+import com.perseusoft.homefi.data.StreamCacheDefaults
 import com.perseusoft.homefi.data.AppSettings
 import com.perseusoft.homefi.data.DownloadTarget
 import com.perseusoft.homefi.data.LyricsMode
@@ -53,7 +54,7 @@ sealed interface TvLabel {
 }
 
 /** What an action row does when OK is pressed; the screen decides how (a dialog, an intent). */
-enum class TvSettingAction { SIGN_OUT, USB_ACCESS, FORGET_DRIVES, CHECK_UPDATES, WHATS_NEW, CLEAR_API_CACHE }
+enum class TvSettingAction { SIGN_OUT, USB_ACCESS, FORGET_DRIVES, CHECK_UPDATES, WHATS_NEW, CLEAR_API_CACHE, CLEAR_STREAM_CACHE }
 
 /** One line of the right pane. [enabled] greys a row out while another setting makes it pointless. */
 sealed interface TvSettingRow {
@@ -234,6 +235,7 @@ private val appearanceRows = listOf(
 )
 
 private val playerRows = listOf(
+    switchRow("resumePlayback", R.string.resume_on, { it.resumePlayback }, { s, v -> s.copy(resumePlayback = v) }, R.string.resume_on_hint),
     enumRow("tv.playerPanel", R.string.tv_set_player_panel, PlayerPanel.entries, ::panelLabel, { it.tv.playerPanel }, { s, v -> s.copy(tv = s.tv.copy(playerPanel = v)) }, R.string.tv_set_player_panel_hint),
     switchRow("tv.playerLayoutColours", R.string.tv_set_player_colours, { it.tv.playerLayoutColours }, { s, v -> s.copy(tv = s.tv.copy(playerLayoutColours = v)) }, R.string.tv_set_player_colours_hint),
     numberRow(
@@ -325,6 +327,13 @@ private val tidalRows = listOf(
     ),
     // its value (what the answers take now) comes from the app's ApiCache, not from the settings
     TvSettingRow.Action("apiCacheClear", R.string.api_cache_clear_title, R.string.api_cache_clear_hint, TvSettingAction.CLEAR_API_CACHE),
+    numberRow(
+        "streamCacheDays", R.string.stream_cache_days, StreamCacheDefaults.STEPS_DAYS,
+        { if (it == 0) res(R.string.stream_cache_until_full) else res(R.string.stream_cache_day_count, it) },
+        { it.streamCacheDays }, { s, v -> s.copy(streamCacheDays = v) }, R.string.stream_cache_days_hint,
+    ),
+    // its value (what the songs take now) comes from the app's StreamCache, not from the settings
+    TvSettingRow.Action("streamCacheClear", R.string.stream_cache_clear_title, R.string.stream_cache_clear_hint, TvSettingAction.CLEAR_STREAM_CACHE),
     switchRow("albumVersionsGroup", R.string.settings_album_group, { it.albumVersionsGroup }, { s, v -> s.copy(albumVersionsGroup = v) }, R.string.settings_album_group_hint),
     enumRow(
         "albumExplicit", R.string.settings_album_explicit, AlbumExplicitPref.entries,

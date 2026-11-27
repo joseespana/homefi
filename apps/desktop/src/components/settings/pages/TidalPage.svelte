@@ -84,6 +84,47 @@
     }
   }
 
+  // songs played from Tidal (not downloaded): kept a few days after their last play
+  const STREAM_DAYS = [
+    { id: "1", label: "1 day" },
+    { id: "3", label: "3 days" },
+    { id: "7", label: "7 days" },
+    { id: "30", label: "30 days" },
+    { id: "0", label: "Until full" },
+  ] as const;
+  type StreamDays = (typeof STREAM_DAYS)[number]["id"];
+  const streamDays = $derived(String(settings.stream_cache_days ?? 7) as StreamDays);
+  let streamBytes = $state<number | null>(null);
+  let clearingStream = $state(false);
+
+  async function readStreamUsage() {
+    try {
+      streamBytes = await api.streamCacheUsage();
+    } catch {
+      streamBytes = null;
+    }
+  }
+  $effect(() => {
+    void readStreamUsage();
+  });
+
+  async function clearStream() {
+    if (clearingStream) return;
+    clearingStream = true;
+    try {
+      await api.clearStreamCache();
+    } catch (e) {
+      m.error = errorText(e);
+    } finally {
+      await readStreamUsage();
+      clearingStream = false;
+    }
+  }
+
+  function gbText(bytes: number): string {
+    return bytes >= 1024 * BYTES_PER_MB ? `${(bytes / (1024 * BYTES_PER_MB)).toFixed(1)} GB` : sizeText(bytes);
+  }
+
   let signingOut = $state(false);
 
   async function logout() {
@@ -135,6 +176,19 @@
   />
   <ActionRow label="Saved now" hint={cacheBytes === null ? "Checking…" : `${sizeText(cacheBytes)}. Clearing only makes the next pages ask Tidal again.`}>
     <button type="button" class="btn tonal" disabled={clearingCache || cacheBytes === 0} aria-busy={clearingCache} onclick={clearCache}>{#if clearingCache}<Spinner size={16} /> Clearing…{:else}Clear{/if}</button>
+  </ActionRow>
+</SettingsGroup>
+
+<SettingsGroup title="Songs played from Tidal">
+  <SegmentedRow
+    label="Keep them for"
+    hint="A song you play without downloading is saved for a while, so playing it again starts at once and doesn't use the internet. It's deleted by itself this long after you last played it, and the oldest go first if they pass 3 GB. Your downloads and library are never touched."
+    options={STREAM_DAYS}
+    value={streamDays}
+    onchange={(id) => m.save({ stream_cache_days: Number(id) })}
+  />
+  <ActionRow label="Saved now" hint={streamBytes === null ? "Checking…" : `${gbText(streamBytes)}. Clearing keeps what's playing and in the queue.`}>
+    <button type="button" class="btn tonal" disabled={clearingStream || streamBytes === 0} aria-busy={clearingStream} onclick={clearStream}>{#if clearingStream}<Spinner size={16} /> Clearing…{:else}Clear cache{/if}</button>
   </ActionRow>
 </SettingsGroup>
 

@@ -53,7 +53,47 @@ pub async fn fetch(api: TidalApi, config: &Config, dir: &Path, id: &str, quality
     let entry = FetchEntry::new(dir.join(&resource.id));
     let lock = entry.lock();
     let _guard = lock.lock().await;
-    download(api, options(config, dir, quality), &resource).await
+    let path = download(api, options(config, dir, quality), &resource).await?;
+    touch(&path);
+    Ok(path)
+}
+
+/// Marks a cached file as just played: age limits count from the last play, not the first fetch.
+fn touch(path: &Path) {
+    let now = std::time::SystemTime::now();
+    if let Err(e) = std::fs::File::options().write(true).open(path).and_then(|f| f.set_modified(now)) {
+        tracing::debug!("could not touch {}: {e}", path.display());
+    }
+}
+
+/// Days a cached song is kept after its last play by default.
+pub const DEFAULT_MAX_AGE_DAYS: u32 = 7;
+
+/// `days` as an age limit; 0 means no limit (only the size bounds the cache).
+pub fn max_age(days: u32) -> Option<std::time::Duration> {
+    (days > 0).then(|| std::time::Duration::from_secs(u64::from(days) * 86_400))
+}
+
+/// Bytes the cache folder takes now.
+pub fn usage(dir: &Path) -> u64 {
+    cached_files(dir).iter().map(|f| f.1).sum()
+}
+
+/// Deletes every cached song except the ones in `keep` (playing, queued).
+/// Returns the number of bytes freed.
+pub fn clear(dir: &Path, keep: &[PathBuf]) -> u64 {
+    trim_files(cached_files(dir), 0, None, keep)
+}
+
+fn cached_files(dir: &Path) -> Vec<(PathBuf, u64, std::time::SystemTime)> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    entries
+        .flatten()
+        .filter_map(|e| {
+            let meta = e.metadata().ok()?;
+            meta.is_file().then(|| (e.path(), meta.len(), meta.modified().unwrap_or(std::time::UNIX_EPOCH)))
+        })
+        .collect()
 }
 
 /// This call's share of a track's lock in [`FETCHING`]. Dropping it (the fetch
@@ -95,24 +135,27 @@ async fn download(api: TidalApi, opts: DownloadOptions, resource: &Resource) -> 
     result.map_err(Error::Stream)
 }
 
-/// Deletes the oldest files in `dir` until it fits in `limit` bytes, never
-/// touching the files in `keep` (e.g. what the player has queued). Returns the
-/// number of bytes freed.
-pub fn trim(dir: &Path, limit: u64, keep: &[PathBuf]) -> u64 {
-    let Ok(entries) = std::fs::read_dir(dir) else { return 0 };
-    let mut files: Vec<(PathBuf, u64, std::time::SystemTime)> = entries
-        .flatten()
-        .filter_map(|e| {
-            let meta = e.metadata().ok()?;
-            meta.is_file().then(|| (e.path(), meta.len(), meta.modified().unwrap_or(std::time::UNIX_EPOCH)))
-        })
-        .collect();
+/// Deletes the songs not played for `max_age` (when set), then the oldest ones
+/// until `dir` fits in `limit` bytes, never touching the files in `keep` (e.g.
+/// what the player has queued). Returns the number of bytes freed.
+pub fn trim(dir: &Path, limit: u64, max_age: Option<std::time::Duration>, keep: &[PathBuf]) -> u64 {
+    trim_files(cached_files(dir), limit, max_age, keep)
+}
+
+fn trim_files(
+    mut files: Vec<(PathBuf, u64, std::time::SystemTime)>,
+    limit: u64,
+    max_age: Option<std::time::Duration>,
+    keep: &[PathBuf],
+) -> u64 {
+    let oldest = max_age.and_then(|age| std::time::SystemTime::now().checked_sub(age));
     let mut total: u64 = files.iter().map(|f| f.1).sum();
     let mut freed = 0;
     files.sort_by_key(|f| f.2);
-    for (path, size, _) in files {
-        if total <= limit {
-            break;
+    for (path, size, modified) in files {
+        let expired = oldest.is_some_and(|o| modified < o);
+        if total <= limit && !expired {
+            continue;
         }
         if keep.contains(&path) {
             continue;
@@ -138,10 +181,31 @@ mod tests {
             std::fs::write(p, vec![0u8; 100]).unwrap();
             std::thread::sleep(Duration::from_millis(20));
         }
-        assert_eq!(trim(dir.path(), 300, &paths[..1]), 100);
+        assert_eq!(trim(dir.path(), 300, None, &paths[..1]), 100);
         assert!(paths[0].exists(), "queued file is kept");
         assert!(!paths[1].exists() && paths[2].exists() && paths[3].exists());
-        assert_eq!(trim(&dir.path().join("missing"), 0, &[]), 0);
+        assert_eq!(trim(&dir.path().join("missing"), 0, None, &[]), 0);
+    }
+
+    #[test]
+    fn songs_not_played_for_the_age_limit_go_even_when_the_cache_fits() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = dir.path().join("1.flac");
+        let kept_old = dir.path().join("2.flac");
+        let fresh = dir.path().join("3.flac");
+        let eight_days_ago = std::time::SystemTime::now() - Duration::from_secs(8 * 86_400);
+        for p in [&old, &kept_old, &fresh] {
+            std::fs::write(p, vec![0u8; 100]).unwrap();
+        }
+        for p in [&old, &kept_old] {
+            std::fs::File::options().write(true).open(p).unwrap().set_modified(eight_days_ago).unwrap();
+        }
+        assert_eq!(trim(dir.path(), u64::MAX, max_age(7), std::slice::from_ref(&kept_old)), 100);
+        assert!(!old.exists() && kept_old.exists() && fresh.exists());
+        assert_eq!(max_age(0), None, "0 days: no age limit");
+        assert_eq!(usage(dir.path()), 200);
+        assert_eq!(clear(dir.path(), std::slice::from_ref(&fresh)), 100);
+        assert!(fresh.exists() && !kept_old.exists());
     }
 
     #[tokio::test]

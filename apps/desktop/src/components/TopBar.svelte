@@ -8,10 +8,18 @@
   import Icon from "./Icon.svelte";
   import PlayerButtons from "./PlayerButtons.svelte";
   import HowSounds from "./sound/HowSounds.svelte";
+  import RoomMenu from "./RoomMenu.svelte";
 
   let { queueOpen = $bindable(false) }: { queueOpen?: boolean } = $props();
 
   const onTop = $derived(buttonsOnTop());
+  // the listening room's own buttons join the player's here, so the room shows none of them twice
+  const inRoom = $derived(app.view.name === "room" || app.view.name === "guest");
+  const howSounds = $derived(!src.remote && !!src.current && (sound.ui.react_deck || (inRoom && sound.ui.react_room)));
+  let customize = $state(false);
+  $effect(() => {
+    if (!inRoom) customize = false;
+  });
   // sharing, or inside someone's room: the rail's Share button opens the panel, this says it is live
   const statusOn = $derived(share.sharing || share.inRoom);
   const guests = $derived(share.hub.guests.length);
@@ -32,8 +40,16 @@
       </button>
     {/if}
     <div class="cluster" role="toolbar" aria-label="Player tools">
-      {#if sound.ui.react_deck && !src.remote}<HowSounds place="top" look="tb" />{/if}
+      {#if howSounds}<HowSounds place="top" look="tb" />{/if}
       <PlayerButtons look="ghost" bind:queueOpen />
+      {#if inRoom}
+        <span class="anchor">
+          <button class="tb-btn" class:on={customize} title="Customize the room" aria-label="Customize the room" aria-expanded={customize} onclick={() => (customize = !customize)}>
+            <Icon name="palette" size={16} />
+          </button>
+          {#if customize}<RoomMenu onclose={() => (customize = false)} />{/if}
+        </span>
+      {/if}
     </div>
   {/if}
 </div>
@@ -90,6 +106,10 @@
     backdrop-filter: blur(24px) saturate(1.5);
     -webkit-backdrop-filter: blur(24px) saturate(1.5);
     box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
+  }
+  .anchor {
+    position: relative;
+    display: flex;
   }
   .cluster {
     gap: 2px;

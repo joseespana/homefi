@@ -251,6 +251,8 @@ button:focus-visible {
 .icon-btn {
   display: inline-grid;
   place-items: center;
+  /* no browser padding: the icon is centred in the whole button, also in the skins' small round ones */
+  padding: 0;
   width: 36px;
   height: 36px;
   border-radius: var(--r-pill);
@@ -746,4 +748,31 @@ select optgroup {
   --track: #2a3547;
   color-scheme: dark;
   color: var(--text);
+}
+
+/* the app's tooltip (lib/tooltip.ts): every `title`, drawn by HomeFi so it also shows over the title-bar strip */
+.app-tip {
+  position: fixed;
+  z-index: 1000;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 5px 10px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.35;
+  pointer-events: none;
+  box-shadow: var(--shadow);
+  animation: app-tip-in 0.12s ease-out;
+}
+@keyframes app-tip-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-tip {
+    animation: none;
+  }
 }

@@ -14,11 +14,13 @@ import com.perseusoft.homefi.core.LibraryRef
 import com.perseusoft.homefi.core.MusicWish
 import com.perseusoft.homefi.core.PlannedSong
 import com.perseusoft.homefi.core.PresetId
+import com.perseusoft.homefi.core.ProfilePoint
 import com.perseusoft.homefi.core.RideBuilt
 import com.perseusoft.homefi.core.RideListen
 import com.perseusoft.homefi.core.RideListener
 import com.perseusoft.homefi.core.RidePlan
 import com.perseusoft.homefi.core.RideProgress
+import com.perseusoft.homefi.core.RideRecap
 import com.perseusoft.homefi.core.RideRequest
 import com.perseusoft.homefi.core.RideTaste
 import com.perseusoft.homefi.core.RideView
@@ -30,6 +32,7 @@ import com.perseusoft.homefi.core.SavedRideSummary
 import com.perseusoft.homefi.core.TvAudio
 import com.perseusoft.homefi.core.TvSession
 import com.perseusoft.homefi.core.exerciseArtistSuggestions
+import com.perseusoft.homefi.core.exerciseRecap
 import com.perseusoft.homefi.core.exerciseReplaySong
 import com.perseusoft.homefi.core.exercisePreviewWindow
 import com.perseusoft.homefi.core.exerciseDefaultRequest
@@ -88,7 +91,14 @@ sealed interface RideUi {
     /** Riding (or paused): the clock is [RideSession.frame]. */
     data class Riding(val plan: RidePlan) : RideUi
 
-    data class Finished(val plan: RidePlan, val elapsedS: Int, val completed: Boolean) : RideUi
+    /** [recap]: what the ride came to (parts done, about how far); [marker]: where on the mountain it was ended early. */
+    data class Finished(
+        val plan: RidePlan,
+        val elapsedS: Int,
+        val completed: Boolean,
+        val recap: RideRecap,
+        val marker: ProfilePoint? = null,
+    ) : RideUi
 
     data class Failed(val message: String) : RideUi
 }
@@ -587,10 +597,10 @@ class RideSession(private val app: HomefiApplication) {
 
     /** The rider ended the ride: the music stops and the summary shows what was done. */
     fun end() {
-        val elapsed = _frame.value?.view?.elapsedS?.toInt() ?: 0
+        val view = _frame.value?.view
         val ended = plan ?: return
         app.player.pause()
-        finish(ended, elapsed, completed = false)
+        finish(ended, view?.elapsedS?.toInt() ?: 0, completed = false, marker = view?.marker)
     }
 
     /** From the summary: the same setup again, ready for another ride. */
@@ -605,7 +615,8 @@ class RideSession(private val app: HomefiApplication) {
         resetSetup()
     }
 
-    private fun finish(plan: RidePlan, elapsedS: Int, completed: Boolean) {
+    private fun finish(plan: RidePlan, elapsedS: Int, completed: Boolean, marker: ProfilePoint? = null) {
+        val recap = exerciseRecap(plan.workout, settings.bike, elapsedS.coerceAtLeast(0).toUInt())
         loop?.cancel()
         loop = null
         swapJob?.cancel()
@@ -614,7 +625,7 @@ class RideSession(private val app: HomefiApplication) {
         fadeSeconds = 0f
         cues.hold()
         _frame.value = null
-        _ui.value = RideUi.Finished(plan, elapsedS, completed)
+        _ui.value = RideUi.Finished(plan, elapsedS, completed, recap, marker.takeUnless { completed })
         _open.value = true
         scope.launch { stopTv() }
     }

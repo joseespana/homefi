@@ -236,6 +236,7 @@ private enum class SettingsPage(val title: Int, val icon: ImageVector, val secti
         Icons.Rounded.SwapHoriz,
         SettingsSection.SOUND,
         listOf(
+            R.string.resume_on, R.string.resume_keywords,
             R.string.crossfade_on, R.string.crossfade_keywords, R.string.crossfade_curve, R.string.crossfade_smart,
             R.string.crossfade_album_runs, R.string.crossfade_manual, R.string.crossfade_low_power,
             R.string.car_enabled, R.string.car_keywords,
@@ -329,7 +330,7 @@ private enum class SettingsPage(val title: Int, val icon: ImageVector, val secti
             R.string.settings_logout, R.string.login_connect, R.string.settings_lazy_lists, R.string.settings_album_versions,
             R.string.settings_album_group, R.string.settings_album_explicit, R.string.settings_album_spatial, R.string.settings_album_edition,
             R.string.settings_album_keywords, R.string.api_cache_title, R.string.api_cache_size, R.string.api_cache_clear_title,
-            R.string.api_cache_keywords,
+            R.string.api_cache_keywords, R.string.stream_cache_title, R.string.stream_cache_clear_title, R.string.stream_cache_keywords,
         ),
     ),
     ABOUT(
@@ -752,6 +753,7 @@ private fun AccountSettings(loggedIn: Boolean, onLogin: () -> Unit, onLoggedOut:
     }
 
     ApiCacheSettings()
+    StreamCacheSettings()
 
     // the same four options as the desktop's Settings → Tidal → Album versions
     SettingsGroup(title = stringResource(R.string.settings_album_versions)) {

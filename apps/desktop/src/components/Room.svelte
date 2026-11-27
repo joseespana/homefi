@@ -23,6 +23,7 @@
   import { item as itemIn, rise, swap } from "../lib/motion";
   import { sound } from "../lib/sound.svelte";
   import HowSounds from "./sound/HowSounds.svelte";
+  import { buttonsOnTop } from "../lib/playerButtons.svelte";
 
   // the app's player, or someone else's room while this computer is a guest there
   const src = useSource();
@@ -75,12 +76,13 @@
     <div class="info">
       <div class="topline">
         <div class="eyebrow">{playing ? "Now playing" : p?.status === "paused" ? "Paused" : "Ready"}{track.genre ? ` · ${track.genre}` : ""}{src.remote ? ` · ${src.label}` : ""}</div>
-        <div class="customize">
+        <!-- with the player buttons on top, these live in the top bar -->
+        {#if !buttonsOnTop()}<div class="customize">
           {#if !src.remote && sound.ui.react_room}<HowSounds place="room" />{/if}
           <button class="chip-btn" onclick={() => lyrics.setOpen(true)} aria-label="Show the lyrics" title="Lyrics"><Icon name="lyrics" size={13} /> Lyrics</button>
           <button class="chip-btn" onclick={() => (customize = !customize)} aria-label="Customize the room">Customize</button>
           {#if customize}<RoomMenu onclose={() => (customize = false)} />{/if}
-        </div>
+        </div>{/if}
       </div>
       {#key track.path}
       <div class="titles" in:swap={{ x: 24, delay: 60 }}>

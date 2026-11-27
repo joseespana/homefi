@@ -25,6 +25,7 @@ import type {
   RideBuilt,
   RidePlan,
   RideProgress,
+  RideRecap,
   RideRequest,
   RideTick,
   RideView,
@@ -60,6 +61,8 @@ let settings: ExerciseSettings = {
   bike: url.has("exrpm") ? { console: "rpm", resistance_levels: 8, kph_per_rpm: 0 } : { console: "kph", resistance_levels: 8, kph_per_rpm: 0.24 },
 };
 const MPH_PER_KPH = 1 / 1.609344;
+const LEVEL_RPM = 80;
+const TYPICAL_KPH_PER_RPM = 0.25;
 const LEVEL_MAX_EFFORT = 10;
 
 // ------------------------------------------------------------------ the plan
@@ -189,8 +192,35 @@ function shownOf(bike: BikeProfile, min: number, max: number): ShownTarget {
   }
   return { unit: "rpm", value: rpm, min, max, rpm };
 }
-const levelOf = (bike: BikeProfile, effort: number): number | null =>
-  bike.resistance_levels > 0 ? Math.min(bike.resistance_levels, Math.max(1, Math.round((effort * bike.resistance_levels) / LEVEL_MAX_EFFORT))) : null;
+const midRpm = (s: Segment) => Math.round((s.target.min_rpm + s.target.max_rpm) / 2);
+/** homefi_core::exercise::BikeProfile::level (the mock's own copy): the same effort on slower legs is a heavier knob */
+function levelOf(bike: BikeProfile, effort: number, rpm: number): number | null {
+  if (bike.resistance_levels <= 0) return null;
+  const load = Math.min(LEVEL_MAX_EFFORT, Math.max(1, (effort * LEVEL_RPM) / Math.max(30, rpm)));
+  return Math.min(bike.resistance_levels, Math.max(1, Math.round((load * bike.resistance_levels) / LEVEL_MAX_EFFORT)));
+}
+/** homefi_core::exercise::recap (the mock's own copy; a sprint block counts at its work cadence) */
+function recapOf(segments: readonly Segment[], bike: BikeProfile, elapsedS: number): RideRecap {
+  const total = segments.reduce((n, s) => n + s.seconds, 0);
+  const elapsed = Math.min(elapsedS, total);
+  const out: RideRecap = { completed: total > 0 && elapsed >= total, elapsed_s: elapsed, total_s: total, parts_done: 0, parts_total: segments.length, climbs_done: 0, sprints_done: 0, distance: 0, miles: bike.console === "mph", calibrated: bike.kph_per_rpm > 0, average_rpm: 0 };
+  let start = 0;
+  let turns = 0;
+  for (const s of segments) {
+    const ridden = Math.min(s.seconds, Math.max(0, elapsed - start));
+    turns += midRpm(s) * ridden;
+    if (ridden >= s.seconds) {
+      out.parts_done++;
+      if (s.kind === "seated_climb" || s.kind === "standing_climb") out.climbs_done++;
+      else if (s.interval || s.kind === "sprint") out.sprints_done++;
+    }
+    start += s.seconds;
+  }
+  const km = (turns * (bike.kph_per_rpm > 0 ? bike.kph_per_rpm : TYPICAL_KPH_PER_RPM)) / 3600;
+  out.distance = Math.round((out.miles ? km * MPH_PER_KPH : km) * 10) / 10;
+  out.average_rpm = elapsed > 0 ? Math.round(turns / elapsed) : 0;
+  return out;
+}
 /** homefi_core::exercise::hot_points */
 function hotPointsOf(segments: readonly Segment[]): HotPoint[] {
   const out: HotPoint[] = [];
@@ -242,8 +272,8 @@ function viewAt(plan: RidePlan, index: number, posMs: number, finished = false):
     target_rpm: center,
     range,
     shown: shownOf(settings.bike, range.min_rpm, range.max_rpm),
-    level: levelOf(settings.bike, effort),
-    level_count: levelOf(settings.bike, effort) === null ? 0 : settings.bike.resistance_levels,
+    level: levelOf(settings.bike, effort, midRpm(s)),
+    level_count: levelOf(settings.bike, effort, midRpm(s)) === null ? 0 : settings.bike.resistance_levels,
     step: s.steps?.length ? { index: stepIx + 2, count: (s.steps?.length ?? 0) + 1, effort, next_in_s: s.steps?.[stepIx + 1] ? s.steps[stepIx + 1].at_s - posS : null } : null,
     segment_seconds: s.seconds,
     segment_start_s: before,
@@ -255,7 +285,7 @@ function viewAt(plan: RidePlan, index: number, posMs: number, finished = false):
     marker: { t_s: elapsed, elevation: marker },
     interval,
     notice: !finished && !!next && remaining <= plan.cues.notice_seconds,
-    next: next ? { kind: next.kind, position: next.position, target_rpm: Math.round((next.target.min_rpm + next.target.max_rpm) / 2), seconds: next.seconds, shown: shownOf(settings.bike, next.target.min_rpm, next.target.max_rpm), level: levelOf(settings.bike, next.effort) } : null,
+    next: next ? { kind: next.kind, position: next.position, target_rpm: Math.round((next.target.min_rpm + next.target.max_rpm) / 2), seconds: next.seconds, shown: shownOf(settings.bike, next.target.min_rpm, next.target.max_rpm), level: levelOf(settings.bike, next.effort, midRpm(next)) } : null,
     pulse: { source: planned?.pulse ?? "metronome", first_beat_ms: 180, beat_ms: beatMs, stroke_ms: beatMs / STROKES_PER_BEAT[ratio], ratio, song_position_ms: posMs },
     cues: finished ? [] : cuesOf(plan, i, posMs),
   };
@@ -494,6 +524,7 @@ export const exerciseMock = {
   handlers: {
     exercise_state: () => state(),
     exercise_hot_points: ({ workout }: { workout: { segments: Segment[] } }) => (settings.climb_steps > 0 ? hotPointsOf(workout.segments) : []),
+    exercise_recap: ({ workout, bike, elapsedS }: { workout: { segments: Segment[] }; bike: BikeProfile; elapsedS: number }) => recapOf(workout.segments, bike, elapsedS),
     exercise_shown_target: ({ bike, minRpm, maxRpm }: { bike: BikeProfile; minRpm: number; maxRpm: number }) => shownOf(bike, minRpm, maxRpm),
     exercise_calibrate: ({ console: unit, rpm, speed }: { console: string; rpm: number; speed: number }) => {
       const kph = unit === "mph" ? speed * 1.609344 : speed;

@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%lld d": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld d"
+          }
+        }
+      }
+    },
+    "A song you play without downloading is saved for a while, so playing it again starts at once without using the internet. It's deleted by itself this long after you last played it. Your downloads and library are never touched.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una canción que escuchas sin descargarla se guarda un tiempo, para que al volver a ponerla empiece al instante y sin usar internet. Se borra sola este tiempo después de la última vez que la escuchaste. Tus descargas y tu biblioteca nunca se tocan."
+          }
+        }
+      }
+    },
     "About": {
       "localizations": {
         "es": {
@@ -101,12 +121,42 @@
         }
       }
     },
+    "Brings back the queue and the song that were playing when you closed HomeFi, paused at the same second. Press play to go on.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trae de vuelta la cola y la canción que sonaban cuando cerraste HomeFi, en pausa en el mismo segundo. Dale play para seguir."
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Cancelar"
+          }
+        }
+      }
+    },
+    "Checking…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisando…"
+          }
+        }
+      }
+    },
+    "Clear cache": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpiar caché"
           }
         }
       }
@@ -177,6 +227,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "HomeFi"
+          }
+        }
+      }
+    },
+    "Keep them for": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardarlas durante"
           }
         }
       }
@@ -261,6 +321,16 @@
         }
       }
     },
+    "Nothing saved": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada guardado"
+          }
+        }
+      }
+    },
     "OK": {
       "localizations": {
         "es": {
@@ -327,6 +397,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Regresar la mascota a su sitio"
+          }
+        }
+      }
+    },
+    "Resume where you left off": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seguir donde te quedaste"
+          }
+        }
+      }
+    },
+    "Saved now": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardado ahora"
           }
         }
       }
@@ -411,6 +501,16 @@
         }
       }
     },
+    "Songs played from Tidal": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Canciones escuchadas de Tidal"
+          }
+        }
+      }
+    },
     "Songs, artists, albums": {
       "localizations": {
         "es": {
@@ -477,6 +577,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Girar de lado"
+          }
+        }
+      }
+    },
+    "Until full": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasta llenarse"
+          }
+        }
+      }
+    },
+    "When you open HomeFi": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al abrir HomeFi"
           }
         }
       }

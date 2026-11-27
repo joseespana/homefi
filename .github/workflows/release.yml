@@ -325,6 +325,8 @@ jobs:
       # updater signatures: read into latest.json, not published as files
       - name: Updater signatures
         run: |
+          # the checks' debug APK is a test build, never an installer
+          rm -f pkg/*-debug.apk pkg/*debug*.apk
           mkdir -p sigs
           shopt -s nullglob
           for f in pkg/*.sig; do mv "$f" sigs/; done

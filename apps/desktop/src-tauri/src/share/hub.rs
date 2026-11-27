@@ -657,8 +657,9 @@ impl HubSession {
                 let dir = crate::stream::cache_dir(&state);
                 let mut keep = state.player.snapshot().queue.to_vec();
                 keep.extend(m.files.values().cloned());
+                let max_age = homefi_core::stream_cache::max_age(state.settings().stream_cache_days);
                 tokio::task::spawn_blocking(move || {
-                    homefi_core::stream_cache::trim(&dir, crate::stream::CACHE_LIMIT, &keep)
+                    homefi_core::stream_cache::trim(&dir, crate::stream::CACHE_LIMIT, max_age, &keep)
                 });
             }
             Err(e) => {

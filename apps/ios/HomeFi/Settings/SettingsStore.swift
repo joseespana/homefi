@@ -48,6 +48,23 @@ final class SettingsStore {
         }
     }
     var mascotScale: CGFloat { didSet { defaults.set(Double(mascotScale), forKey: "mascot_scale") } }
+    /// Days a song played from Tidal stays cached after its last play; 0 = until the cache is full.
+    var streamCacheDays: Int { didSet { defaults.set(streamCacheDays, forKey: Self.streamCacheDaysKey) } }
+
+    /// Opening the app brings back the queue and the song that were playing, paused where they were.
+    var resumePlayback: Bool { didSet { defaults.set(resumePlayback, forKey: Self.resumePlaybackKey) } }
+    nonisolated static let resumePlaybackKey = "resume_playback"
+    nonisolated static var savedResumePlayback: Bool {
+        UserDefaults.standard.object(forKey: resumePlaybackKey) as? Bool ?? true
+    }
+
+    /// What the settings offer, as on Android: days after the last play, 0 = until full.
+    nonisolated static let streamCacheSteps = [1, 3, 7, 30, 0]
+    nonisolated static let streamCacheDaysKey = "stream_cache_days"
+    /// The saved value, for code outside the views (the player trims with it).
+    nonisolated static var savedStreamCacheDays: Int {
+        UserDefaults.standard.object(forKey: streamCacheDaysKey) as? Int ?? 7
+    }
 
     init() {
         let d = UserDefaults.standard
@@ -63,6 +80,8 @@ final class SettingsStore {
         mascotLimbs = read("mascot_limbs", MascotLimbs.white)
         mascotOffset = CGSize(width: d.double(forKey: "mascot_x"), height: d.double(forKey: "mascot_y"))
         mascotScale = d.object(forKey: "mascot_scale") == nil ? 1 : CGFloat(d.double(forKey: "mascot_scale"))
+        streamCacheDays = Self.savedStreamCacheDays
+        resumePlayback = Self.savedResumePlayback
     }
 
     private func save(_ key: String, _ value: String?) {

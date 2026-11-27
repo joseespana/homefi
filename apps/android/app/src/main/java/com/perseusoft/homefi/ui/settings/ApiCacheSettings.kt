@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.perseusoft.homefi.R
 import com.perseusoft.homefi.data.ApiCacheDefaults
+import com.perseusoft.homefi.data.StreamCacheDefaults
 import com.perseusoft.homefi.homefi
 import com.perseusoft.homefi.ui.ButtonSpinner
 import com.perseusoft.homefi.ui.rememberLoadingTask
@@ -68,6 +69,46 @@ internal fun ApiCacheSettings() {
                 ) {
                     if (clearing.active) ButtonSpinner(Modifier.padding(end = 8.dp))
                     Text(stringResource(R.string.api_cache_clear))
+                }
+            },
+        )
+    }
+}
+
+/** One "keep for" step: "7 d", "Until full". */
+@Composable
+internal fun streamCacheDaysText(days: Int): String =
+    if (days == 0) stringResource(R.string.stream_cache_until_full) else stringResource(R.string.stream_cache_day_count, days)
+
+/** Settings → Tidal account: how long songs played from Tidal stay, what they take, and "Clear cache". */
+@Composable
+internal fun StreamCacheSettings() {
+    val app = LocalContext.current.homefi
+    val settings by app.settings.settings.collectAsStateWithLifecycle()
+    val used by app.streamCache.usedBytes.collectAsStateWithLifecycle()
+    val clearing = rememberLoadingTask()
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { app.streamCache.refresh() }
+
+    SettingsGroup(title = stringResource(R.string.stream_cache_title)) {
+        SegmentedRow(
+            stringResource(R.string.stream_cache_days),
+            StreamCacheDefaults.STEPS_DAYS, settings.streamCacheDays,
+            label = { streamCacheDaysText(it) },
+            onSelect = { days -> app.settings.update { it.copy(streamCacheDays = days) } },
+            hint = stringResource(R.string.stream_cache_days_hint),
+        )
+        RowDivider()
+        SettingRow(
+            label = stringResource(R.string.api_cache_used) + " · " + apiCacheUsedText(used),
+            hint = stringResource(if (failed) R.string.stream_cache_clear_failed else R.string.stream_cache_clear_hint),
+            trailing = {
+                TextButton(
+                    onClick = { clearing.run { failed = !app.streamCache.clear() } },
+                    enabled = !clearing.active && used != 0L,
+                ) {
+                    if (clearing.active) ButtonSpinner(Modifier.padding(end = 8.dp))
+                    Text(stringResource(R.string.stream_cache_clear))
                 }
             },
         )

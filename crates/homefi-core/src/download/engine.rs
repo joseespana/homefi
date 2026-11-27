@@ -307,15 +307,12 @@ impl Downloader {
                 let mut offset = 0;
                 loop {
                     let page = api.mix_items(&resource.id, offset).await?;
-                    for listed in &page.items {
-                        let prepared = self
-                            .prepare_listed(template, listed, |data| data.extra("mix_id", resource.id.as_str()))
-                            .await;
-                        if let Some((item, path, meta)) = self.report(|| listed_context(listed), prepared)? {
-                            futures.push(self.handle_item(item, path, meta));
-                        }
+                    let next_offset = page.next_offset();
+                    for listed in page.items {
+                        let mix_id = resource.id.as_str();
+                        futures.push(self.listed_item(template, listed, move |data| data.extra("mix_id", mix_id)));
                     }
-                    match page.next_offset() {
+                    match next_offset {
                         Some(next) => offset = next,
                         None => break,
                     }
@@ -331,6 +328,23 @@ impl Downloader {
             }
         }
         Ok(())
+    }
+
+    /// One listed (mix / playlist) item, prepared and downloaded. Runs among the job's
+    /// bounded futures: each item fetches its album and genres in parallel with the others and
+    /// starts as soon as it's ready, instead of a long list preparing every item one by one
+    /// before anything shows (a second playlist in the queue looked like it never started).
+    async fn listed_item(
+        &self,
+        template: &str,
+        listed: ListedItem,
+        decorate: impl FnOnce(TemplateData) -> TemplateData,
+    ) -> Result<ItemResult> {
+        let prepared = self.prepare_listed(template, &listed, decorate).await;
+        match self.report(|| listed_context(&listed), prepared)? {
+            Some((item, path, meta)) => self.handle_item(item, path, meta).await,
+            None => Ok(None),
+        }
     }
 
     /// Fetches what a listed (mix / playlist) item needs and renders its path.
@@ -491,14 +505,13 @@ impl Downloader {
         let mut offset = 0;
         loop {
             let page = api.playlist_items(&playlist.uuid, offset).await?;
-            for listed in &page.items {
+            let next_offset = page.next_offset();
+            for listed in page.items {
                 index += 1;
-                let prepared = self.prepare_listed(template, listed, |data| data.playlist(playlist, index)).await;
-                if let Some((item, path, meta)) = self.report(|| listed_context(listed), prepared)? {
-                    futures.push(self.handle_item(item, path, meta));
-                }
+                let at = index;
+                futures.push(self.listed_item(template, listed, move |data| data.playlist(playlist, at)));
             }
-            match page.next_offset() {
+            match next_offset {
                 Some(next) => offset = next,
                 None => break,
             }

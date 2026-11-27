@@ -71,6 +71,8 @@
     try {
       error = null;
       await app.download(hit.title, [`${hit.kind}/${hit.id}`], hit.kind === "track" ? [hit.id] : []);
+      // a list's row has no per-song state to show: say it's in the queue (it may wait behind another)
+      if (hit.kind !== "track") app.notify(`Queued “${hit.title}” for download`);
     } catch (e) {
       error = errorText(e);
     } finally {

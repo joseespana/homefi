@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="resume_title">When you open HomeFi</string>
+    <string name="resume_on">Resume where you left off</string>
+    <string name="resume_on_hint">Brings back the queue and the song that were playing when you closed HomeFi, paused at the same second. Press play to go on.</string>
+    <string name="resume_keywords">resume continue last song queue where i left off reopen restore</string>
+</resources>

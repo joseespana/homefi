@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings: songs played from Tidal without downloading them (the stream cache) -->
+    <string name="stream_cache_title">Songs played from Tidal</string>
+    <string name="stream_cache_days">Keep them for</string>
+    <string name="stream_cache_days_hint">A song you play without downloading is saved for a while, so playing it again starts at once and doesn\'t use the internet. It\'s deleted by itself this long after you last played it, and the oldest go first when the space runs out. Your downloads and library are never touched.</string>
+    <string name="stream_cache_day_count">%1$d d</string>
+    <string name="stream_cache_until_full">Until full</string>
+    <string name="stream_cache_clear">Clear cache</string>
+    <string name="stream_cache_clear_title">Clear played songs</string>
+    <string name="stream_cache_clear_hint">Clearing keeps what\'s playing. Those songs come from Tidal again next time.</string>
+    <string name="stream_cache_clear_failed">Couldn\'t clear the played songs. Try again.</string>
+    <string name="stream_cache_keywords">cache storage space disk free up clean streaming played songs delete days</string>
+</resources>

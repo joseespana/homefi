@@ -283,6 +283,7 @@
     place-items: center;
     width: var(--s);
     height: var(--s);
+    padding: 0;
     border-radius: 50%;
     color: var(--text);
   }

@@ -222,6 +222,7 @@
     place-items: center;
     width: var(--s);
     height: var(--s);
+    padding: 0;
     border-radius: 50%;
     color: #14326e;
     background: radial-gradient(circle at 50% 35%, #fff, #9db8e6 55%, #3d6cc8);

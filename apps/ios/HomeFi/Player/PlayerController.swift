@@ -55,6 +55,9 @@ final class PlayerController {
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
+    /// Brought back paused (see `restore`): Play loads the song and starts at this second.
+    @ObservationIgnored private var cueMs: Double?
+    @ObservationIgnored private var lastSavedMs: Double = 0
 
     init(engine: HomefiEngine?) {
         self.engine = engine
@@ -69,6 +72,7 @@ final class PlayerController {
             }
         }
         setUpRemoteCommands()
+        restore()
     }
 
     // MARK: - queue
@@ -83,6 +87,7 @@ final class PlayerController {
     func enqueue(_ items: [PlayItem], next: Bool) {
         if current == nil { return play(items) }
         queue.insert(contentsOf: items, at: next ? index + 1 : queue.count)
+        saveResume()
     }
 
     func skip(to i: Int) {
@@ -100,22 +105,35 @@ final class PlayerController {
 
     func toggle() {
         guard current != nil else { return }
+        // brought back paused: nothing is loaded yet
+        if let cue = cueMs, player.currentItem == nil {
+            cueMs = nil
+            return load(index, from: cue)
+        }
         if isPlaying { player.pause() } else { activate(); player.play() }
         isPlaying.toggle()
         updateNowPlaying()
+        saveResume()
     }
 
     func seek(to ms: Double) {
+        if cueMs != nil, player.currentItem == nil {
+            cueMs = ms
+            positionMs = ms
+            return
+        }
         player.seek(to: CMTime(seconds: ms / 1000, preferredTimescale: 1000))
         positionMs = ms
         updateNowPlaying()
+        saveResume()
     }
 
     // MARK: - loading
 
-    private func load(_ i: Int) {
+    private func load(_ i: Int, from startMs: Double = 0) {
         index = i
-        positionMs = 0
+        cueMs = nil
+        positionMs = startMs
         durationMs = Double(queue[i].durationMs ?? 0)
         let item = queue[i]
         loadTask?.cancel()
@@ -126,6 +144,7 @@ final class PlayerController {
                 let url = try await self.resolve(item)
                 guard !Task.isCancelled, self.current == item else { return }
                 self.player.replaceCurrentItem(with: AVPlayerItem(url: url))
+                if startMs > 0 { await self.player.seek(to: CMTime(seconds: startMs / 1000, preferredTimescale: 1000)) }
                 self.activate()
                 self.player.play()
                 self.isPlaying = true
@@ -136,6 +155,7 @@ final class PlayerController {
             }
             self.isLoading = false
             self.updateNowPlaying()
+            self.saveResume()
         }
     }
 
@@ -147,8 +167,11 @@ final class PlayerController {
             guard let engine else { throw PlayerError.noCore }
             try FileManager.default.createDirectory(at: Folders.streamCache, withIntermediateDirectories: true)
             let path = try await engine.fetchStream(trackId: id, cacheDir: Folders.streamCache.path, quality: nil)
-            // keep the cache bounded (2 GB, like Android), never the song about to play
-            _ = trimStreamCache(cacheDir: Folders.streamCache.path, maxBytes: 2 << 30, keep: [path])
+            // keep the cache bounded (2 GB and the set days, like Android), never the song about to play
+            _ = trimStreamCache(
+                cacheDir: Folders.streamCache.path, maxBytes: 2 << 30, keep: [path],
+                maxAgeDays: UInt32(max(0, SettingsStore.savedStreamCacheDays))
+            )
             return URL(fileURLWithPath: path)
         }
     }
@@ -160,7 +183,60 @@ final class PlayerController {
     private func tick(_ time: CMTime) {
         guard current != nil else { return }
         positionMs = max(0, time.seconds * 1000)
+        if isPlaying, abs(positionMs - lastSavedMs) >= Self.saveEveryMs { saveResume() }
         if let d = player.currentItem?.duration.seconds, d.isFinite, d > 0 { durationMs = d * 1000 }
+    }
+
+    // MARK: - resume where you left off
+
+    /// While playing, the second is saved this often.
+    private static let saveEveryMs: Double = 10_000
+    private static var resumeFile: String {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("resume.json").path
+    }
+
+    /// What was playing, paused where it was (the core's rule: a gone file falls back to its Tidal song).
+    private func restore() {
+        guard SettingsStore.savedResumePlayback, let saved = loadResumeQueue(file: Self.resumeFile) else { return }
+        let items = saved.songs.compactMap { song -> PlayItem? in
+            let source: PlayItem.Source
+            if let path = song.path { source = .file(path) } else if let id = song.tidalId { source = .tidal(id) } else { return nil }
+            return PlayItem(source: source, title: song.title, artist: song.artist, album: song.album, genre: "",
+                            durationMs: song.durationMs, quality: nil, coverURL: song.coverUrl.flatMap(URL.init(string:)))
+        }
+        guard !items.isEmpty else { return }
+        queue = items
+        index = min(Int(saved.index), items.count - 1)
+        positionMs = Double(saved.positionMs)
+        durationMs = Double(items[index].durationMs ?? 0)
+        cueMs = positionMs
+        updateNowPlaying()
+    }
+
+    /// Off the main thread; an empty queue (or the setting off) forgets it.
+    private func saveResume() {
+        lastSavedMs = positionMs
+        let file = Self.resumeFile
+        guard SettingsStore.savedResumePlayback else {
+            Task.detached(priority: .utility) { try? clearResumeQueue(file: file) }
+            return
+        }
+        let songs = queue.map { item -> ResumeSong in
+            var path: String?, tidalId: String?
+            switch item.source {
+            case .file(let p): path = p
+            case .tidal(let id): tidalId = id
+            }
+            return ResumeSong(path: path, tidalId: tidalId, title: item.title, artist: item.artist, album: item.album,
+                              coverUrl: item.coverURL?.absoluteString, durationMs: item.durationMs)
+        }
+        let saved = ResumeQueue(songs: songs, index: UInt32(max(0, index)), positionMs: UInt64(max(0, positionMs)),
+                                shuffle: false, repeat: "off")
+        Task.detached(priority: .utility) {
+            try? FileManager.default.createDirectory(atPath: (file as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try? saveResumeQueue(file: file, queue: saved)
+        }
     }
 
     // MARK: - lock screen

@@ -34,6 +34,7 @@ pub mod playlist;
 pub mod quality;
 pub mod remux;
 pub mod resource;
+pub mod resume;
 pub mod session;
 pub mod share;
 pub mod stream;

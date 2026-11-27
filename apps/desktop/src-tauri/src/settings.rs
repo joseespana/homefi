@@ -389,6 +389,11 @@ pub struct DesktopSettings {
     /// Disk space for saved Tidal answers (the API cache), in MB; 0 keeps none.
     /// Same meaning as Android's `api_cache_mb`.
     pub api_cache_mb: u32,
+    /// Days a song played from Tidal (not downloaded) stays in the stream cache after its
+    /// last play; 0 keeps it until the cache's size limit pushes it out.
+    pub stream_cache_days: u32,
+    /// Opening the app brings back the queue and the song that were playing, paused where they were.
+    pub resume_playback: bool,
     pub share: ShareSettings,
     /// Version of the personal-use notice the user accepted before connecting
     /// Tidal; 0 = never. Asked again when the notice's version goes up.
@@ -487,6 +492,8 @@ impl Default for DesktopSettings {
             progress_animated: true,
             lazy_lists: true,
             api_cache_mb: homefi_core::api::DEFAULT_CACHE_MB,
+            stream_cache_days: homefi_core::stream_cache::DEFAULT_MAX_AGE_DAYS,
+            resume_playback: true,
             share: ShareSettings::default(),
             tidal_terms_accepted: 0,
             tidal_terms_accepted_at: None,

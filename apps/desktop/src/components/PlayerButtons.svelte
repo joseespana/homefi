@@ -113,8 +113,8 @@
     font-weight: 700;
     line-height: 16px;
   }
-  /* the top bar's buttons: quiet until pointed at; skins give them their own raised look */
-  .tb-btn {
+  /* the top bar's buttons (also the room's Customize in TopBar): quiet until pointed at; skins give them their own raised look */
+  :global(.tb-btn) {
     display: grid;
     place-items: center;
     width: var(--tb-size, 30px);
@@ -123,18 +123,18 @@
     border-radius: var(--r-xs);
     color: var(--muted);
   }
-  .tb-btn:hover:not(:disabled) {
+  :global(.tb-btn:hover:not(:disabled)) {
     background-color: var(--surface-2);
     color: var(--text);
   }
-  .tb-btn.on {
+  :global(.tb-btn.on) {
     color: var(--accent-text);
   }
-  .tb-btn:focus-visible {
+  :global(.tb-btn:focus-visible) {
     outline: 2px solid var(--accent-text);
     outline-offset: -2px;
   }
-  .tb-btn:disabled {
+  :global(.tb-btn:disabled) {
     opacity: 0.45;
   }
 </style>

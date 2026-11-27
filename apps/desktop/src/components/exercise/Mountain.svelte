@@ -85,6 +85,8 @@
   function scene(clock: number | null): Scene {
     const base = { summits: summitsNow, clock, glow: active, pin: null, rider: false, hot: hotNow, riderGlyph: settings.course_rider, paused };
     if (mode === "ghost") return { ...base, ridden: total, glow: null };
+    // a ride ended early: the rider stays where it stopped, what was ridden behind it
+    if (mode === "summary" && marker && marker.t_s < total) return { ...base, ridden: marker.t_s, rider: true, glow: null };
     if (mode !== "live") return { ...base, ridden: null };
     const elapsed = marker?.t_s ?? 0;
     const now = current ?? 0;

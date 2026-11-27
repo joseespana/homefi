@@ -262,6 +262,10 @@ data class AppSettings(
     val lazyLists: Boolean = true,
     /** Disk space for saved Tidal answers (the core's API cache), in MB; 0 keeps none. Same as the desktop's `api_cache_mb`. */
     val apiCacheMb: Int = ApiCacheDefaults.DEFAULT_MB,
+    /** Days a song played from Tidal stays cached after its last play; 0 = until the cache is full. */
+    val streamCacheDays: Int = StreamCacheDefaults.DEFAULT_DAYS,
+    /** Opening the app brings back the queue and the song that were playing, paused where they were. */
+    val resumePlayback: Boolean = true,
     /** One card per album on Tidal lists (explicit / clean, Atmos, remasters... behind a "versions" chip). */
     val albumVersionsGroup: Boolean = true,
     /** Which release the card shows, when both exist. */
@@ -395,6 +399,8 @@ class SettingsStore(context: Context) {
         threads = prefs.getInt("threads", 3),
         lazyLists = prefs.getBoolean("lazy_lists", true),
         apiCacheMb = prefs.getInt("api_cache_mb", ApiCacheDefaults.DEFAULT_MB).coerceIn(0, ApiCacheDefaults.MAX_MB),
+        streamCacheDays = prefs.getInt("stream_cache_days", StreamCacheDefaults.DEFAULT_DAYS).coerceAtLeast(0),
+        resumePlayback = prefs.getBoolean("resume_playback", true),
         albumVersionsGroup = prefs.getBoolean("album_versions_group", true),
         albumExplicit = enumPref("album_explicit", AlbumExplicitPref.EXPLICIT),
         albumSpatial = enumPref("album_spatial", AlbumSpatialPref.STEREO),
@@ -579,6 +585,8 @@ class SettingsStore(context: Context) {
             .putInt("threads", next.threads)
             .putBoolean("lazy_lists", next.lazyLists)
             .putInt("api_cache_mb", next.apiCacheMb.coerceIn(0, ApiCacheDefaults.MAX_MB))
+            .putInt("stream_cache_days", next.streamCacheDays.coerceAtLeast(0))
+            .putBoolean("resume_playback", next.resumePlayback)
             .putBoolean("album_versions_group", next.albumVersionsGroup)
             .putString("album_explicit", next.albumExplicit.name)
             .putString("album_spatial", next.albumSpatial.name)

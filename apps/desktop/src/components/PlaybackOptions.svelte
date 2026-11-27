@@ -47,6 +47,15 @@
   const minLabel = (seconds: number) => (seconds > 0 ? `${seconds} s` : `Auto (${xf.seconds * 2} s)`);
 </script>
 
+<SettingsGroup title="When you open HomeFi">
+  <SwitchRow
+    label="Resume where you left off"
+    hint="Brings back the queue and the song that were playing when you closed HomeFi, paused at the same second. Press play to go on."
+    checked={settings.resume_playback ?? true}
+    onchange={(on) => save({ resume_playback: on })}
+  />
+</SettingsGroup>
+
 <SettingsGroup title="Crossfade">
   <SwitchRow
     label="Crossfade between songs"

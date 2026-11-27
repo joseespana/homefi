@@ -178,6 +178,23 @@ export interface HotPoint {
   count: number;
 }
 
+/** What a ride came to (homefi_core::exercise::recap): parts ridden to their end and about how far. */
+export interface RideRecap {
+  completed: boolean;
+  elapsed_s: number;
+  total_s: number;
+  parts_done: number;
+  parts_total: number;
+  climbs_done: number;
+  sprints_done: number;
+  /** About this far, one decimal: km, or miles when `miles` (a bike that shows mph). */
+  distance: number;
+  miles: boolean;
+  /** The distance uses the bike's calibration (else a typical bike's). */
+  calibrated: boolean;
+  average_rpm: number;
+}
+
 export interface PulseView {
   source: "song_beat" | "metronome";
   first_beat_ms: number;
@@ -773,6 +790,8 @@ export const exerciseApi = {
   calibrate: (console: ConsoleUnit, rpm: number, speed: number) => invoke<number | null>("exercise_calibrate", { console, rpm, speed }),
   /** The resistance steps of a workout as spots on the mountain. */
   hotPoints: (workout: Workout) => invoke<HotPoint[]>("exercise_hot_points", { workout }),
+  /** What the ride came to after `elapsedS` seconds on `bike` (the summary's numbers). */
+  recap: (workout: Workout, bike: BikeProfile, elapsedS: number) => invoke<RideRecap>("exercise_recap", { workout, bike, elapsedS }),
   /** The target of an RPM range in the bike's unit (for the plan's rows). */
   shownTarget: (bike: BikeProfile, minRpm: number, maxRpm: number) => invoke<ShownTarget>("exercise_shown_target", { bike, minRpm, maxRpm }),
   /** A cue as a mono 16-bit WAV. */

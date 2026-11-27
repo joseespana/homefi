@@ -12,6 +12,7 @@ mod eq;
 mod exercise;
 mod media;
 mod playlists;
+mod resume;
 mod settings;
 mod share;
 mod sound;
@@ -65,6 +66,8 @@ fn main() {
         commands::logout,
         commands::api_cache_usage,
         commands::clear_api_cache,
+        stream::stream_cache_usage,
+        stream::clear_stream_cache,
         commands::search,
         commands::tidal_library_page,
         commands::tidal_detail,
@@ -252,6 +255,7 @@ fn main() {
         exercise::exercise_calibrate,
         exercise::exercise_shown_target,
         exercise::exercise_hot_points,
+        exercise::exercise_recap,
         dj_setups::dj_setups,
         dj_setups::dj_setup_save,
         dj_setups::dj_setup_overwrite,
@@ -301,6 +305,14 @@ fn main() {
             let settings = DesktopSettings::load(&settings_path);
             // the saved Tidal answers keep to the settings' budget (the first write prunes)
             session.cache().set_max_mb(settings.api_cache_mb);
+            // songs played from Tidal and not heard for the set days go, even if nothing plays today
+            let (stream_dir, max_age) =
+                (stream::cache_dir_in(&app_dir), homefi_core::stream_cache::max_age(settings.stream_cache_days));
+            // (never the songs of the queue that comes back: see `resume`)
+            let keep = resume::files_to_keep(&app_dir);
+            std::thread::spawn(move || {
+                homefi_core::stream_cache::trim(&stream_dir, stream::CACHE_LIMIT, max_age, &keep)
+            });
 
             // The engine thread only hands its snapshot over (it must never wait
             // on a lock or the disk, or the audio stutters); a task looks up the
@@ -365,6 +377,7 @@ fn main() {
             app.manage(share::Share::default());
             media::init(app.handle(), player);
             share::init(app.handle());
+            resume::start(app.handle());
             app.manage(updater::Updates::new(&app_dir, app.package_info().version.to_string()));
             tauri::async_runtime::spawn(updater::run(app.handle().clone()));
             tauri::async_runtime::spawn(disc::watch(app.handle().clone()));
@@ -384,6 +397,7 @@ fn main() {
         .run(|app, event| {
             // closing: the hub says goodbye to its guests, a guest deletes the party's songs
             if let tauri::RunEvent::Exit = event {
+                resume::shutdown(app);
                 dj::shutdown(app);
                 exercise::shutdown(app);
                 share::shutdown(app);

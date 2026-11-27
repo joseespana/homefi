@@ -5,17 +5,21 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::model::{RpmRange, MAX_EFFORT, MIN_EFFORT};
+use super::model::{RpmRange, MAX_EFFORT, MAX_RPM, MIN_EFFORT, MIN_RPM};
 
 pub const MAX_RESISTANCE_LEVELS: u8 = 32;
 pub const DEFAULT_RESISTANCE_LEVELS: u8 = 8;
 /// A believable km/h per RPM (spinning bikes: 0.2-0.35).
 pub const MIN_KPH_PER_RPM: f32 = 0.05;
 pub const MAX_KPH_PER_RPM: f32 = 1.0;
+/// What a bike that was never calibrated is taken to show, for distances (always shown as "about").
+pub const TYPICAL_KPH_PER_RPM: f32 = 0.25;
+/// The cadence at which an effort and the knob's load are the same number (see [`BikeProfile::level`]).
+const LEVEL_RPM: u16 = 80;
 /// The calibration asks the rider to pedal at this cadence for this long.
 pub const CALIBRATION_RPM: u16 = 80;
 pub const CALIBRATION_SECONDS: u8 = 20;
-const KPH_PER_MPH: f32 = 1.609_344;
+pub(crate) const KPH_PER_MPH: f32 = 1.609_344;
 /// Speeds are shown (and stored) with this many steps per unit: one decimal on screen, three on the factor.
 const SPEED_DECIMALS_SCALE: f32 = 10.0;
 const FACTOR_DECIMALS_SCALE: f32 = 1000.0;
@@ -137,15 +141,28 @@ impl BikeProfile {
         ShownTarget { unit, value: convert(rpm), min: convert(range.min_rpm), max: convert(range.max_rpm), rpm }
     }
 
-    /// The knob position for an effort 1..=10, 1..=`resistance_levels`; `None` when the levels are unknown.
-    pub fn level(&self, effort: u8) -> Option<u8> {
+    /// The knob position, 1..=`resistance_levels`, for an effort 1..=10 pedaled at `rpm`; `None` when the levels
+    /// are unknown. Effort is how hard it feels, which is the load on the knob times how fast the legs turn: the
+    /// same effort on slow legs (a climb) is a heavy knob, on fast legs (a flat, a sprint) a light one.
+    pub fn level(&self, effort: u8, rpm: u16) -> Option<u8> {
         let levels = self.resistance_levels.min(MAX_RESISTANCE_LEVELS);
         if levels == 0 {
             return None;
         }
+        let (lightest, heaviest) = (f32::from(MIN_EFFORT), f32::from(MAX_EFFORT));
         let effort = f32::from(effort.clamp(MIN_EFFORT, MAX_EFFORT));
-        let level = (effort * f32::from(levels) / f32::from(MAX_EFFORT)).round() as u8;
+        let load = (effort * f32::from(LEVEL_RPM) / f32::from(rpm.clamp(MIN_RPM, MAX_RPM))).clamp(lightest, heaviest);
+        let level = (load * f32::from(levels) / heaviest).round() as u8;
         Some(level.clamp(1, levels))
+    }
+
+    /// km/h per RPM for a distance: the calibration, or a typical spinning bike's when there is none.
+    pub fn distance_factor(&self) -> f32 {
+        if self.kph_per_rpm > 0.0 {
+            self.kph_per_rpm
+        } else {
+            TYPICAL_KPH_PER_RPM
+        }
     }
 }
 
@@ -195,13 +212,26 @@ mod tests {
     }
 
     #[test]
-    fn levels_map_effort_1_10_to_1_n() {
+    fn a_climb_is_heavy_and_slow_a_flat_light_and_fast() {
         let bike = BikeProfile::default();
-        assert_eq!([1, 5, 7, 10].map(|e| bike.level(e)), [Some(1), Some(4), Some(6), Some(8)]);
-        assert_eq!(BikeProfile { resistance_levels: 0, ..bike }.level(7), None);
-        assert_eq!(BikeProfile { resistance_levels: 1, ..bike }.level(10), Some(1));
-        assert_eq!(bike.level(0), Some(1), "an out-of-range effort is pulled in");
-        assert_eq!(bike.level(200), Some(8));
+        // warm-up, flat, sprint, seated climb, standing climb: (effort, RPM)
+        let levels = [(3, 87), (5, 92), (9, 110), (7, 70), (7, 62)].map(|(e, rpm)| bike.level(e, rpm).unwrap());
+        assert_eq!(levels, [2, 3, 5, 6, 7]);
+        // a climb's three steps are three different positions
+        assert_eq!([6, 7, 8].map(|e| bike.level(e, 70)), [Some(5), Some(6), Some(7)]);
+        assert_eq!(bike.level(5, 80), Some(4), "at 80 RPM the effort is the load");
+    }
+
+    #[test]
+    fn levels_stay_inside_the_knob() {
+        let bike = BikeProfile::default();
+        assert_eq!(BikeProfile { resistance_levels: 0, ..bike }.level(7, 80), None);
+        assert_eq!(BikeProfile { resistance_levels: 1, ..bike }.level(10, 80), Some(1));
+        assert_eq!(bike.level(0, 80), Some(1), "an out-of-range effort is pulled in");
+        assert_eq!(bike.level(200, 30), Some(8));
+        assert_eq!(bike.level(1, 0), Some(2), "no cadence reads as the slowest one");
+        assert_eq!(bike.distance_factor(), TYPICAL_KPH_PER_RPM);
+        assert_eq!(BikeProfile { kph_per_rpm: 0.3, ..bike }.distance_factor(), 0.3);
     }
 
     #[test]

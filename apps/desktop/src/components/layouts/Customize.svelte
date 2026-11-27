@@ -6,13 +6,15 @@
   import { useSource } from "../../lib/source.svelte";
   import { sound } from "../../lib/sound.svelte";
   import HowSounds from "../sound/HowSounds.svelte";
+  import { buttonsOnTop } from "../../lib/playerButtons.svelte";
 
   let { light = false }: { light?: boolean } = $props();
   let open = $state(false);
   const src = useSource();
 </script>
 
-<div class="customize">
+<!-- with the player buttons on top, these live in the top bar -->
+{#if !buttonsOnTop()}<div class="customize">
   {#if src.current && !src.remote && sound.ui.react_room}
     <HowSounds place="room" look={light ? "skin-light" : "skin"} />
   {/if}
@@ -25,7 +27,7 @@
     <Icon name="settings" size={14} /> <span>Customize</span>
   </button>
   {#if open}<RoomMenu onclose={() => (open = false)} />{/if}
-</div>
+</div>{/if}
 
 <style>
   .customize {

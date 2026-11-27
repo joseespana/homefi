@@ -28,6 +28,7 @@ mod eq;
 mod exercise;
 mod party;
 mod playlists;
+mod resume;
 mod runtime;
 mod share;
 mod spending;
@@ -480,13 +481,28 @@ pub fn read_playlist(path: String) -> Result<LocalPlaylist> {
     Ok(m3u::read(Path::new(&path))?.into())
 }
 
-/// Deletes the oldest files in the stream cache `cache_dir` until it fits in
+/// Deletes the songs in the stream cache `cache_dir` not played for
+/// `max_age_days` (0: no age limit), then the oldest ones until it fits in
 /// `max_bytes`, never touching the paths in `keep` (what the player has
 /// queued). Returns the number of bytes freed.
-#[uniffi::export(default(keep = []))]
-pub fn trim_stream_cache(cache_dir: String, max_bytes: u64, keep: Vec<String>) -> u64 {
+#[uniffi::export(default(keep = [], max_age_days = 7))]
+pub fn trim_stream_cache(cache_dir: String, max_bytes: u64, keep: Vec<String>, max_age_days: u32) -> u64 {
     let keep: Vec<PathBuf> = keep.into_iter().map(PathBuf::from).collect();
-    stream_cache::trim(Path::new(&cache_dir), max_bytes, &keep)
+    stream_cache::trim(Path::new(&cache_dir), max_bytes, stream_cache::max_age(max_age_days), &keep)
+}
+
+/// Bytes the stream cache `cache_dir` takes now.
+#[uniffi::export]
+pub fn stream_cache_usage(cache_dir: String) -> u64 {
+    stream_cache::usage(Path::new(&cache_dir))
+}
+
+/// Deletes every song in the stream cache `cache_dir` except the paths in
+/// `keep` (what is playing). Returns the number of bytes freed.
+#[uniffi::export(default(keep = []))]
+pub fn clear_stream_cache(cache_dir: String, keep: Vec<String>) -> u64 {
+    let keep: Vec<PathBuf> = keep.into_iter().map(PathBuf::from).collect();
+    stream_cache::clear(Path::new(&cache_dir), &keep)
 }
 
 #[derive(Debug, Clone, Copy, uniffi::Enum)]

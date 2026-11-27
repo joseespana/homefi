@@ -31,8 +31,10 @@ import {
   type OfflineStatus,
   type PresetView,
   type RideBuilt,
+  type ProfilePoint,
   type RidePlan,
   type RideProgress,
+  type RideRecap,
   type RideRequest,
   type RideTaste,
   type RideTick,
@@ -74,6 +76,8 @@ const emptyRequest = (): RideRequest => ({ minutes: EX_MINUTES.min * 3, style: "
 
 /** Resizes this soon after entering or leaving fullscreen are the system's animation, not the user leaving it. */
 const FULLSCREEN_SETTLE_MS = 1500;
+/** A ride ended before this many seconds has no summary: nothing to tell yet. */
+const MIN_RECAP_S = 60;
 
 class ExerciseStore {
   /** What the backend said last (the stage, the plan, the TV). */
@@ -94,6 +98,12 @@ class ExerciseStore {
   rebuilding = $state(false);
   /** Why the last "new songs" failed (the previous plan stays). */
   rebuildError = $state<string | null>(null);
+  /** What the last ride came to: the summary shows while it is set (a ride ended early, or ridden to its end). */
+  recap = $state.raw<RideRecap | null>(null);
+  /** Where on the mountain the ride ended. */
+  recapMarker = $state.raw<ProfilePoint | null>(null);
+  /** The ride is being ended (its button waits). */
+  ending = $state(false);
   /** The plan on the screen while "new songs" runs (the backend reports none while it builds). */
   private keptPlan = $state.raw<RidePlan | null>(null);
   /** Artists the library has the most songs of in the genres picked (for "artists you like"). */
@@ -153,7 +163,7 @@ class ExerciseStore {
   step = $derived<ExerciseStep>(
     this.stage === "riding"
       ? "ride"
-      : this.stage === "finished"
+      : this.stage === "finished" || this.recap
         ? "done"
         : this.rebuilding && this.plan
           ? "preview"
@@ -233,6 +243,30 @@ class ExerciseStore {
       this.cues.onView(t.view, t.playing, { audible: s.audible_cues, volume: s.cue_volume, click: s.metronome_click });
     }
     this.announce(t.view);
+    if (t.stage === "finished" && !this.recap) void this.summarize(t.view.total_s, t.view.marker);
+  }
+
+  /** Reads what the ride came to after `elapsedS` seconds; a failure leaves the summary without numbers. */
+  private async summarize(elapsedS: number, marker: ProfilePoint | null) {
+    const workout = this.plan?.workout;
+    if (!workout) return;
+    try {
+      this.recap = await exerciseApi.recap($state.snapshot(workout) as typeof workout, $state.snapshot(this.settings.bike), elapsedS);
+      this.recapMarker = marker;
+    } catch {}
+  }
+
+  /** The rider ends the ride before its end: the summary of what was ridden (a ride of under a minute has none). */
+  async end() {
+    if (this.ending) return;
+    this.ending = true;
+    try {
+      const v = this.view;
+      if (v && !v.finished && v.elapsed_s >= MIN_RECAP_S) await this.summarize(v.elapsed_s, v.marker);
+      await this.stop();
+    } finally {
+      this.ending = false;
+    }
   }
 
   /** Part changes and the next part, for a screen reader (the 3-2-1 is not read: the cues sound). */
@@ -542,17 +576,20 @@ class ExerciseStore {
 
   /** "Ride again": the same plan, the same songs. */
   async rideAgain() {
+    this.recap = null;
     await this.stop();
     if (this.plan) await this.start();
   }
   /** "Same ride, new songs": the same request built again, on the preview (searched again, with other songs). */
   async rebuild() {
+    this.recap = null;
     this.stopPreview();
     if (this.stage === "riding" || this.stage === "finished") await this.stop();
     await this.gated(() => this.runBuild(true));
   }
   /** "Done" / leaving the summary. */
   finish() {
+    this.recap = null;
     return this.stop();
   }
 

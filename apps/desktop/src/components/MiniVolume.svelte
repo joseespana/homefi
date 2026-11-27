@@ -78,9 +78,9 @@
     display: flex;
     align-items: center;
   }
-  /* silenced: the button says so at a glance */
-  .mute.on {
-    color: #f87171;
+  /* silenced: the button says so at a glance (over each skin's key colour) */
+  .vol .mute.on {
+    color: var(--m-muted-on, #f87171);
   }
   .key {
     color: var(--m-key);

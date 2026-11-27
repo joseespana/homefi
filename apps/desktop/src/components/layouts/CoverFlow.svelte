@@ -513,6 +513,7 @@
     place-items: center;
     width: 38px;
     height: 38px;
+    padding: 0;
     border-radius: 50%;
     color: #fff;
   }

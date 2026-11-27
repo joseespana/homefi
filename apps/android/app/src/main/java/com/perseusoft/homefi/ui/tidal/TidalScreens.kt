@@ -383,6 +383,8 @@ private fun Hero(
     explicit: Boolean = false,
     /** Every track of the list is being fetched for a button below: it shows a spinner and the row waits. */
     busy: Boolean = false,
+    /** The list is in the download queue: the button shows it and can't queue it twice. */
+    queued: Boolean = false,
     /** Below the subtitle: this release's badges, "Other versions" and a note on Atmos. */
     extra: @Composable () -> Unit = {},
 ) {
@@ -419,7 +421,10 @@ private fun Hero(
             }
             QueueButton({ next -> asked = HeroAsk.QUEUE; onQueue(next) }, enabled = hasTracks && !busy, busy = busy && asked == HeroAsk.QUEUE)
             if (onDownload != null) {
-                OutlinedButton(onClick = { haptics.confirm(); onDownload() }) { Icon(Icons.Rounded.Download, stringResource(R.string.download)) }
+                OutlinedButton(onClick = { haptics.confirm(); onDownload() }, enabled = !queued) {
+                    if (queued) Icon(Icons.Rounded.DownloadDone, stringResource(R.string.tidal_queued))
+                    else Icon(Icons.Rounded.Download, stringResource(R.string.download))
+                }
             }
         }
     }
@@ -538,6 +543,7 @@ fun TidalRoutePage(route: TidalRoute, vm: TidalViewModel) {
                             onPlay = { shuffle -> vm.play(key, shuffle = shuffle) },
                             onQueue = { next -> vm.queue(key, next) },
                             onDownload = { vm.download(album.title, "album/${album.id}") },
+                            queued = "album/${album.id}" in ctx.queued,
                             busy = key in fetching,
                             onSubtitle = album.artistId?.let { id -> { vm.push(TidalRoute.Artist(id)) } },
                             explicit = album.explicit,
@@ -570,6 +576,7 @@ fun TidalRoutePage(route: TidalRoute, vm: TidalViewModel) {
                             onPlay = { shuffle -> vm.play(key, shuffle = shuffle) },
                             onQueue = { next -> vm.queue(key, next) },
                             onDownload = { vm.download(playlist.title, "playlist/${playlist.uuid}") },
+                            queued = "playlist/${playlist.uuid}" in ctx.queued,
                             busy = key in fetching,
                         )
                     }

@@ -121,6 +121,7 @@
     place-items: center;
     width: var(--s);
     height: var(--s);
+    padding: 0;
     border-radius: 50%;
     color: #2e2e2e;
     background: linear-gradient(180deg, #fdfdfd, #c9c9c9 55%, #a0a0a0);

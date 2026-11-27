@@ -7,6 +7,28 @@ the core library and the Android app.
 
 ## [Unreleased]
 
+### Added
+
+- Settings → Tidal, on desktop, phone, TV and iPhone: "Songs played from Tidal". A song you play without downloading stays saved so it starts at once next time, and is deleted by itself 7 days after you last played it (1, 3, 7 or 30 days, or until the space runs out). "Clear cache" empties it, keeping what's playing. Downloads and the library are never touched.
+- Resume where you left off, on the computer, the phone, the TV and the iPhone: opening HomeFi brings back the queue and the song that were playing when you closed it, paused at the same second; press play to go on. TIDAL songs come back too (fetched again if their saved copy was cleaned up). A setting in Settings → Playback (iPhone: Settings) turns it off.
+- TV: a ride set up on the TV can be downloaded to ride with no internet, like on the phone and the computer. "Download for offline" sits next to Start on the ride's plan, shows "Downloading 3 of 12" while the songs come and "Ready offline" once they are all on the TV. These songs go to the library, so the 7-day cleanup never deletes them.
+- Rides, on the computer, the phone and the TV: a summary when a ride ends, also when you stop it early. It tells how many parts you rode, the time, the climbs and sprint blocks done, the average cadence and about how far you went (an estimate from the cadence of each part; in miles on a bike that shows mph). A finished ride gets its congratulations. On the computer, ending a ride early used to go straight back to the plan.
+
+### Changed
+
+- Desktop: the listening room's buttons (How does it sound?, Lyrics, Customize) now live only in the top bar, as icons, instead of appearing twice. With the player buttons set to the player bar, the room keeps its own.
+
+### Fixed
+
+- Rides: the resistance level now follows the cadence too. It came from the effort alone, so a sprint asked for the same heavy knob as a climb. Now a climb (slow legs) is the heavy one and a flat or a sprint (fast legs) is lighter, and each "one more turn" of a climb is a different position.
+- Desktop mini player: the volume button now looks like the other buttons in every skin (it was invisible on Retro Amp and Web 2000, without their grey or glossy background), and a muted speaker reads clearly on the pale buttons.
+- Desktop: play, previous and next sit centred in round buttons (the icons were half a step off, and the skins' small round buttons squeezed them).
+- Desktop: every button's description now shows when you point at it, the top bar's included. HomeFi draws it itself, because the system's never appeared there.
+- Releases no longer include the test (debug) Android APK next to the real one.
+- Desktop: the page's scrollbar no longer shows through the Audio output and "How does it sound?" menus.
+- Downloads: a playlist or mix starts its first songs right away instead of preparing every song one by one first. On a long list that took minutes with nothing on screen, so a second playlist in the queue looked like it never started.
+- Downloads: queuing a whole album or playlist now says so, on phone, TV and desktop, and the album or playlist page's download button shows it's queued instead of looking untouched.
+
 ## [1.5.21] - 2026-11-19
 
 

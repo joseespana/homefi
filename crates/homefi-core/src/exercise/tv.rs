@@ -547,10 +547,10 @@ mod tests {
         };
         let before = tv(10_000, Lang::En);
         assert_eq!((before.unit.as_str(), before.step.as_str()), ("km/h", ""));
-        assert_eq!(before.effort, "Steady 6 · level 5/8");
+        assert_eq!(before.effort, "Steady 6 · level 4/8");
         assert_eq!(before.next, "Flat · 17.4 km/h");
         let after = tv(150_000, Lang::Es);
-        assert_eq!((after.step.as_str(), after.effort.as_str()), ("Resistencia +1 · 2 de 2", "Duro 7 · nivel 6/8"));
+        assert_eq!((after.step.as_str(), after.effort.as_str()), ("Resistencia +1 · 2 de 2", "Duro 7 · nivel 5/8"));
     }
 
     #[test]

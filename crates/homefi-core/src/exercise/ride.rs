@@ -249,11 +249,12 @@ impl RideClock {
             position: n.position,
             target_rpm: n.cadence().center(),
             shown: bike.target(n.cadence()),
-            level: bike.level(n.effort_at(0)),
+            level: bike.level(n.effort_at(0), n.cadence().center()),
             seconds: n.seconds,
         });
         let effort = seg.effort_at(position_s);
-        let level = bike.level(effort);
+        // the knob follows the part's own cadence: a sprint's rests slow the legs, they don't move the knob
+        let level = bike.level(effort, seg.cadence().center());
         let cues = cues_of(plan, index, segment_ms, finished);
 
         RideView {
@@ -735,7 +736,7 @@ mod tests {
         let p = plan();
         let v = RideClock::view(&p, 0, 0, 0);
         assert_eq!((v.shown.unit, v.shown.rpm, v.level, v.level_count), (TargetUnit::Rpm, 85, Some(4), 8));
-        assert!(v.next.is_some_and(|n| n.shown.rpm == 60 && n.level == Some(4)));
+        assert!(v.next.is_some_and(|n| n.shown.rpm == 60 && n.level == Some(5)));
         let bike = BikeProfile { console: ConsoleUnit::Kph, kph_per_rpm: 0.2, resistance_levels: 0 };
         let v = RideClock::view_on(&p, &bike, 0, 0, 0);
         assert_eq!((v.shown.unit, v.shown.value, v.target_rpm), (TargetUnit::Kph, 17.0, 85));
