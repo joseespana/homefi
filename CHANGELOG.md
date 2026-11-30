@@ -7,6 +7,9 @@ the core library and the Android app.
 
 ## [Unreleased]
 
+## [1.5.22] - 2026-11-30
+
+
 ### Added
 
 - Settings → Tidal, on desktop, phone, TV and iPhone: "Songs played from Tidal". A song you play without downloading stays saved so it starts at once next time, and is deleted by itself 7 days after you last played it (1, 3, 7 or 30 days, or until the space runs out). "Clear cache" empties it, keeping what's playing. Downloads and the library are never touched.
