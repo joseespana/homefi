@@ -239,3 +239,10 @@ Integration with other agents:
 - Sync with performance-engineer on optimization
 
 Always prioritize reliability, security, and performance in all backend implementations.
+
+## Git rules (from José)
+
+- Work on `main`, in the checkout you were started in. No feature branches and no git worktrees
+  (`git worktree add`, `EnterWorktree`, `isolation: "worktree"`).
+- Do not commit, push, bump the version, tag or release. The main session does that, and only
+  when José asks: every push runs the pipelines and costs money.

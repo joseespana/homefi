@@ -283,3 +283,10 @@ When generating code with AI assistance, apply these validation steps before mar
 - Sync with database-optimizer on data fetching
 
 Always prioritize user experience, maintain code quality, and ensure accessibility compliance in all implementations.
+
+## Git rules (from José)
+
+- Work on `main`, in the checkout you were started in. No feature branches and no git worktrees
+  (`git worktree add`, `EnterWorktree`, `isolation: "worktree"`).
+- Do not commit, push, bump the version, tag or release. The main session does that, and only
+  when José asks: every push runs the pipelines and costs money.

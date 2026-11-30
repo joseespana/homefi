@@ -55,3 +55,10 @@ immutable well-named variables with units and no magic numbers, stability first 
 runtime failures, timeouts, cancellation, atomic writes, fallbacks, tests) and design quality
 (every new look or behaviour is a setting on desktop and Android). Run its checklist before you
 report a change as done.
+
+## Git rules (from José)
+
+- Work on `main`, in the checkout you were started in. No feature branches and no git worktrees
+  (`git worktree add`, `EnterWorktree`, `isolation: "worktree"`).
+- Do not commit, push, bump the version, tag or release. The main session does that, and only
+  when José asks: every push runs the pipelines and costs money.

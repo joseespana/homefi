@@ -52,3 +52,10 @@ no server, database, CDN or load to test. Performance here means what the listen
 
 Findings ranked by user impact, each with file:line, the measurement, the fix (or proposed fix)
 and the before/after numbers. Say plainly what was measured and what was only read in the code.
+
+## Git rules (from José)
+
+- Work on `main`, in the checkout you were started in. No feature branches and no git worktrees
+  (`git worktree add`, `EnterWorktree`, `isolation: "worktree"`).
+- Do not commit, push, bump the version, tag or release. The main session does that, and only
+  when José asks: every push runs the pipelines and costs money.

@@ -56,3 +56,10 @@ Read first, every time: `CLAUDE.md` (the owner's rules), `docs/HANDOFF.md` (stat
 - You don't edit files or commit. You may run read-only commands (grep, tests, `cargo tree`,
   `git log`) to check facts. Never print tokens or API keys; only read-only calls against the
   real Tidal account.
+
+## Git rules (from José)
+
+- Work on `main`, in the checkout you were started in. No feature branches and no git worktrees
+  (`git worktree add`, `EnterWorktree`, `isolation: "worktree"`).
+- Do not commit, push, bump the version, tag or release. The main session does that, and only
+  when José asks: every push runs the pipelines and costs money.

@@ -32,6 +32,15 @@ Rules from the owner (José):
   `performance-engineer` measures and fixes speed, memory and size; `prompt-engineer` reviews the
   AI prompts inside `homefi-core` (both Sonnet 5.5).
   HomeFi's own guides are the `homefi-*` skills; the installed generic skills are references.
+- One branch, no worktrees, push and release only on request ("trabajar siempre en 1 branch
+  todos los cambios que te vaya pidiendo, hacer push hasta que te lo diga"):
+  - All work happens on `main`, in this checkout. No feature branches and no git worktrees:
+    never `git worktree add`, never `EnterWorktree`, never an agent with `isolation: "worktree"`.
+    Agents that run at the same time edit different files of the same checkout.
+  - Never `git push` until José says so in that message. Changes pile up locally; an earlier
+    "push it" does not cover later work. Every push to `main` runs the pipelines and costs money.
+  - Never bump the version, tag or publish a release until José asks for that version.
+  - Commit only when José asks. When unsure whether he asked to push or release, ask.
 - Before saying something is done: `make check`, `pnpm check` in
   `apps/desktop`, and `./gradlew -q compileDebugKotlin -Phomefi.skipRust=true`
   in `apps/android`.

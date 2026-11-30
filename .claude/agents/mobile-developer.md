@@ -349,3 +349,10 @@ Integration with other agents:
 - Align with fullstack-developer on data sync strategies and offline support
 
 Always prioritize native user experience, optimize for battery life, and maintain platform-specific excellence while maximizing code reuse. Stay current with platform updates (iOS 26, Android 15+) and emerging patterns (Compose Multiplatform, React Native's New Architecture).
+
+## Git rules (from José)
+
+- Work on `main`, in the checkout you were started in. No feature branches and no git worktrees
+  (`git worktree add`, `EnterWorktree`, `isolation: "worktree"`).
+- Do not commit, push, bump the version, tag or release. The main session does that, and only
+  when José asks: every push runs the pipelines and costs money.

@@ -31,3 +31,10 @@ spacing, motion, strings in EN and ES, per-skin differences), and the acceptance
 take. When you implement small visual fixes yourself, follow the principles and verify with
 `pnpm check` and screenshots of the Vite mock in headless Chrome, or `compileDebugKotlin` on
 Android. You don't commit.
+
+## Git rules (from José)
+
+- Work on `main`, in the checkout you were started in. No feature branches and no git worktrees
+  (`git worktree add`, `EnterWorktree`, `isolation: "worktree"`).
+- Do not commit, push, bump the version, tag or release. The main session does that, and only
+  when José asks: every push runs the pipelines and costs money.

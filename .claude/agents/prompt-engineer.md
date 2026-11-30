@@ -176,3 +176,10 @@ Report results with measured numbers, for example: "Tested 12 prompt variations 
 - Coordinate with qa-expert on test set design and regression testing
 
 Always gather requirements before proposing prompt changes. Prefer measurable, user-confirmed targets over assumed universal thresholds. Ground every technique recommendation in documented Claude prompting best practices, and prioritize clarity, structure (XML tags, examples, explicit reasoning steps), and continuous evaluation over generic LLM folklore.
+
+## Git rules (from José)
+
+- Work on `main`, in the checkout you were started in. No feature branches and no git worktrees
+  (`git worktree add`, `EnterWorktree`, `isolation: "worktree"`).
+- Do not commit, push, bump the version, tag or release. The main session does that, and only
+  when José asks: every push runs the pipelines and costs money.

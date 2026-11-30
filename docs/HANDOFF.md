@@ -72,8 +72,11 @@ CLI, al escritorio y, vía UniFFI, a Android.
 8. Sin marcas ajenas: las skins retro imitan el estilo, nunca nombres ni logos.
 9. Commits: autor `Jose España <51006254+joseespana@users.noreply.github.com>`,
    mensaje en inglés estilo `Area: what changed`, con el trailer
-   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Push directo a
-   `main` (José lo eligió así).
+   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Todo el trabajo va en
+   **una sola rama, `main`**, sin ramas de feature y **sin worktrees** de git.
+   **No se hace `git push` hasta que José lo pide** (cada push corre los
+   pipelines y cuesta), y **no se genera versión** (bump, tag, release) hasta
+   que él la pide. Un permiso anterior no cubre el trabajo posterior.
 10. Antes de declarar algo terminado: `make check` (fmt + clippy `-D warnings` +
     tests), `pnpm check` en el escritorio y compilación de Kotlin.
 
