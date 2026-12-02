@@ -3,29 +3,41 @@ import SwiftUI
 struct LibraryView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(PlayerController.self) private var player
+    @Environment(AppModel.self) private var model
     @State private var section = Section.songs
+    @State private var madePlaylists = HomePlaylistsStore()
+    @State private var filePlaylists = FilePlaylistsStore()
 
-    enum Section: CaseIterable { case songs, albums, artists }
+    enum Section: CaseIterable { case songs, albums, artists, playlists }
 
     var body: some View {
         NavigationStack {
-            Group {
-                if library.tracks.isEmpty {
-                    if library.scanning { ProgressView() } else { EmptyLibrary() }
-                } else {
-                    list
-                }
-            }
+            list
             .navigationTitle("Library")
             .toolbar {
+                SettingsButton()
                 if !library.tracks.isEmpty {
                     Button("Shuffle", systemImage: "shuffle") {
                         player.play(library.tracks.map(PlayItem.init), shuffle: true)
                     }
                 }
             }
-            .refreshable { await library.scan() }
+            .refreshable {
+                await library.scan()
+                await refreshPlaylists()
+            }
+            .task {
+                madePlaylists.use(model.engine)
+                await refreshPlaylists()
+            }
+            // the playlists are read again whenever their tab shows
+            .task(id: section) { if section == .playlists { await refreshPlaylists() } }
         }
+    }
+
+    private func refreshPlaylists() async {
+        await madePlaylists.refresh()
+        await filePlaylists.refresh()
     }
 
     private var list: some View {
@@ -34,11 +46,17 @@ struct LibraryView: View {
                 Text("Songs").tag(Section.songs)
                 Text("Albums").tag(Section.albums)
                 Text("Artists").tag(Section.artists)
+                Text("Playlists", tableName: "Browse").tag(Section.playlists)
             }
             .pickerStyle(.segmented)
             .listRowSeparator(.hidden)
 
+            if section != .playlists && library.tracks.isEmpty {
+                if library.scanning { ProgressView().frame(maxWidth: .infinity) } else { EmptyLibrary() }
+            }
             switch section {
+            case .playlists:
+                PlaylistsTab(made: madePlaylists, files: filePlaylists)
             case .songs:
                 let items = library.tracks.map(PlayItem.init)
                 ForEach(Array(library.tracks.enumerated()), id: \.element.path) { i, t in

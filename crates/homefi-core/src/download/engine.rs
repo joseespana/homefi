@@ -707,7 +707,7 @@ impl Downloader {
         let (urls, mut path, quality, extract_flac) = match item {
             MediaItem::Track(track) => {
                 let stream = self.inner.api.track_stream(track.id, opts.track_quality).await?;
-                let atmos = stream.audio_mode == "DOLBY_ATMOS";
+                let atmos = stream.audio_mode == crate::models::ATMOS;
                 let filtered = match opts.atmos_filter {
                     MediaFilter::None => atmos,
                     MediaFilter::Only => !atmos,
@@ -940,7 +940,7 @@ where
 
 /// Why an item was left out, in the words of `Event::Skipped`.
 #[derive(Clone, Copy)]
-enum SkipWhy {
+pub(crate) enum SkipWhy {
     NoStreaming,
     VideosOff,
     VideosOnly,
@@ -948,7 +948,7 @@ enum SkipWhy {
     AtmosOnly,
 }
 
-fn skip_reason(why: SkipWhy) -> String {
+pub(crate) fn skip_reason(why: SkipWhy) -> String {
     let (en, es) = match why {
         SkipWhy::NoStreaming => ("Tidal doesn't allow this one to be played", "Tidal no permite reproducir esta"),
         SkipWhy::VideosOff => ("Your settings skip videos", "Tus ajustes omiten los videos"),

@@ -23,6 +23,7 @@ import com.perseusoft.homefi.ui.home.HomeScreen
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.rounded.Home
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -140,6 +141,8 @@ fun HomefiRoot(destinations: Flow<Destination>) {
     val accountKnown by app.account.loaded.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
+    // back from another tab goes Home first, then out of the app (screens and panels on top handle it before this)
+    BackHandler(enabled = tab != Tab.HOME) { tab = Tab.HOME }
     val downloads by app.downloads.state.collectAsStateWithLifecycle()
     val playing by app.player.state.collectAsStateWithLifecycle()
     val busy by Busy.count.collectAsStateWithLifecycle()

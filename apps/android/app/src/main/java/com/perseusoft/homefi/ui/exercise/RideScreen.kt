@@ -1,5 +1,6 @@
 package com.perseusoft.homefi.ui.exercise
 
+import androidx.activity.compose.BackHandler
 import com.perseusoft.homefi.ui.ButtonSpinner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -182,6 +183,10 @@ fun RideOverlay() {
     val app = LocalContext.current.homefi
     val ui by app.ride.ui.collectAsStateWithLifecycle()
     val alwaysDark by app.settings.exercise.collectAsStateWithLifecycle().let { s -> androidx.compose.runtime.derivedStateOf { s.value.rideAlwaysDark } }
+    // back hides a ride that goes on (the ride bar brings it back); on the summary it is "Done"
+    BackHandler {
+        if (ui is RideUi.Finished) app.ride.leave() else app.ride.close()
+    }
     val body: @Composable () -> Unit = {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             when (val state = ui) {

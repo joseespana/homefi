@@ -1,0 +1,36 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Couldn't connect safely. Check that the date and time of your device are right, or try another Wi-Fi." : {
+      "localizations" : {
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudo conectar de forma segura. Revisa que la fecha y la hora del dispositivo sean correctas, o prueba con otro Wi-Fi." } }
+      }
+    },
+    "It's taking too long to answer. Try again in a moment." : {
+      "localizations" : {
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Está tardando demasiado en responder. Vuelve a intentarlo en un momento." } }
+      }
+    },
+    "No internet connection. Check your Wi-Fi or data and try again." : {
+      "localizations" : {
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No hay conexión a internet. Revisa el Wi-Fi o los datos y vuelve a intentarlo." } }
+      }
+    },
+    "Something went wrong. Try again." : {
+      "localizations" : {
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Algo salió mal. Vuelve a intentarlo." } }
+      }
+    },
+    "The connection dropped. Try again." : {
+      "localizations" : {
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Se cortó la conexión. Vuelve a intentarlo." } }
+      }
+    },
+    "Working…" : {
+      "localizations" : {
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Trabajando…" } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

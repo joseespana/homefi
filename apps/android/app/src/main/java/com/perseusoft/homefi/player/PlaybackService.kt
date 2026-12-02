@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -125,6 +126,7 @@ class PlaybackService : MediaLibraryService() {
         val fader = crossfader ?: return
         val isActive = { fader.player === player }
         player.addListener(SkipUndecodable(player, isActive))
+        player.addListener(SkipUnplayable(player, isActive))
         player.addListener(LastQueue.Saver(this, player, isActive, scope))
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -231,6 +233,19 @@ class PlaybackService : MediaLibraryService() {
             val title = player.mediaMetadata.title ?: player.currentMediaItem?.mediaId?.substringAfterLast('/')
             Toast.makeText(this@PlaybackService, getString(R.string.player_skipped, title), Toast.LENGTH_LONG).show()
             if (player.hasNextMediaItem()) player.seekToNextMediaItem() else player.pause()
+        }
+    }
+
+    /** A Tidal song that can't play here (see [UnplayableStream]) is skipped, so a queue or a ride keeps going. */
+    private inner class SkipUnplayable(private val player: Player, private val isActive: () -> Boolean) : Player.Listener {
+        override fun onPlayerError(error: PlaybackException) {
+            if (!isActive()) return
+            val unplayable = generateSequence<Throwable>(error) { it.cause }.take(8).firstOrNull { it is UnplayableStream } ?: return
+            Toast.makeText(this@PlaybackService, unplayable.message, Toast.LENGTH_LONG).show()
+            if (!player.hasNextMediaItem()) return
+            player.seekToNextMediaItem()
+            player.prepare()
+            player.play()
         }
     }
 

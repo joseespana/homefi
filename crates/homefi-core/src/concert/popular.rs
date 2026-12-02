@@ -19,6 +19,6 @@ pub async fn most_played(api: &TidalApi, artist: &str, limit: usize) -> Result<O
         return Ok(None);
     };
     let top = api.artist_top_tracks(&best.id.to_string(), 0).await?;
-    let tracks = top.items.into_iter().filter(|t| t.allow_streaming).take(limit).collect();
+    let tracks = top.items.into_iter().filter(Track::plays_here).take(limit).collect();
     Ok(Some((best.name.clone(), tracks)))
 }

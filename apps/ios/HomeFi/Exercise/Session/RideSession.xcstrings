@@ -1,0 +1,36 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Added \"%@\" to My rides." : {
+      "localizations" : {
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Se añadió \"%@\" a Mis recorridos." } }
+      }
+    },
+    "None of the songs of this ride can play right now." : {
+      "localizations" : {
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Ninguna canción de esta rutina se puede reproducir ahora." } }
+      }
+    },
+    "Showing the ride on a TV is coming soon on iPhone." : {
+      "localizations" : {
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Mostrar la rutina en una TV llegará pronto al iPhone." } }
+      }
+    },
+    "Some songs of this ride are not on this phone and were skipped." : {
+      "localizations" : {
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Algunas canciones de este recorrido no están en este teléfono y se omitieron." } }
+      }
+    },
+    "The HomeFi core did not start." : {
+      "localizations" : {
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "El núcleo de HomeFi no arrancó." } }
+      }
+    },
+    "This song couldn't play. Check the connection and try again." : {
+      "localizations" : {
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudo reproducir esta canción. Revisa la conexión y vuelve a intentar." } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

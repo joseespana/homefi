@@ -11,6 +11,16 @@
         }
       }
     },
+    "A short buzz on play, skip, seek, options, downloads and long presses.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una vibración corta al reproducir, saltar, adelantar, elegir opciones, descargar y en pulsaciones largas."
+          }
+        }
+      }
+    },
     "A song you play without downloading is saved for a while, so playing it again starts at once without using the internet. It's deleted by itself this long after you last played it. Your downloads and library are never touched.": {
       "localizations": {
         "es": {
@@ -161,6 +171,16 @@
         }
       }
     },
+    "Close": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar"
+          }
+        }
+      }
+    },
     "Connect the iPhone to your Mac, open Finder → iPhone → Files → HomeFi and drag your music there (or use the Files app). Then pull down to refresh.": {
       "localizations": {
         "es": {
@@ -211,12 +231,42 @@
         }
       }
     },
+    "Done": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo"
+          }
+        }
+      }
+    },
+    "Downloads": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargas"
+          }
+        }
+      }
+    },
     "Famous dances": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Bailes famosos"
+          }
+        }
+      }
+    },
+    "Home": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicio"
           }
         }
       }
@@ -571,6 +621,26 @@
         }
       }
     },
+    "Touch": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tacto"
+          }
+        }
+      }
+    },
+    "Train": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrenar"
+          }
+        }
+      }
+    },
     "Turn sideways": {
       "localizations": {
         "es": {
@@ -587,6 +657,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hasta llenarse"
+          }
+        }
+      }
+    },
+    "Vibrate on buttons": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vibrar en los botones"
           }
         }
       }
@@ -1087,6 +1167,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Siempre de frente"
+          }
+        }
+      }
+    },
+    "Player": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproductor"
           }
         }
       }

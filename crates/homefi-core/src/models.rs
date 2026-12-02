@@ -120,6 +120,17 @@ pub struct Track {
     pub album: AlbumRef,
 }
 
+impl Track {
+    /// Tidal lets it play and HomeFi can play it. A track that has a Dolby Atmos version is served to
+    /// this app as Atmos (E-AC-3), even when it also has a stereo one, and no HomeFi player decodes that.
+    pub fn plays_here(&self) -> bool {
+        self.allow_streaming && !self.audio_modes.iter().any(|m| m == ATMOS)
+    }
+}
+
+/// Tidal's name for the Dolby Atmos audio mode.
+pub const ATMOS: &str = "DOLBY_ATMOS";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Video {
@@ -535,6 +546,22 @@ pub struct TopHit {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_track_with_an_atmos_version_does_not_play_here() {
+        let track = |modes: &str, streams: bool| -> Track {
+            serde_json::from_str(&format!(
+                r#"{{"id": 1, "title": "A", "allowStreaming": {streams}, "audioModes": {modes}}}"#
+            ))
+            .unwrap()
+        };
+        assert!(track(r#"["STEREO"]"#, true).plays_here());
+        assert!(track("null", true).plays_here());
+        // Tidal serves it as Atmos even when it also has a stereo version
+        assert!(!track(r#"["STEREO", "DOLBY_ATMOS"]"#, true).plays_here());
+        assert!(!track(r#"["DOLBY_ATMOS"]"#, true).plays_here());
+        assert!(!track(r#"["STEREO"]"#, false).plays_here());
+    }
 
     #[test]
     fn review_text_is_normalized() {

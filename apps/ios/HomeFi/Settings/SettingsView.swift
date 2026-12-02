@@ -3,6 +3,9 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(TidalStore.self) private var tidal
+    @Environment(ExerciseSettingsStore.self) private var exerciseSettings
+    @Environment(DownloadSettingsStore.self) private var downloadSettings
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         @Bindable var settings = settings
@@ -11,6 +14,34 @@ struct SettingsView: View {
                 Section("Appearance") {
                     Picker("Theme", selection: $settings.theme) {
                         ForEach(ThemeMode.allCases) { Text($0.label).tag($0) }
+                    }
+                }
+
+                Section {
+                    Toggle("Vibrate on buttons", isOn: $settings.haptics)
+                } header: {
+                    Text("Touch")
+                } footer: {
+                    Text("A short buzz on play, skip, seek, options, downloads and long presses.")
+                }
+
+                Section {
+                    NavigationLink { PlayerSettingsView() } label: { Label("Player", systemImage: "play.square") }
+                    NavigationLink { ExerciseSettingsView() } label: {
+                        Label { VStack(alignment: .leading) {
+                            Text("Train")
+                            Text(exerciseSettingsSummary(exerciseSettings.settings)).font(.footnote).foregroundStyle(.secondary)
+                        } } icon: { Image(systemName: "figure.indoor.cycle") }
+                    }
+                    NavigationLink { DownloadSettingsView() } label: {
+                        Label { LabeledContent(String(localized: "Downloads", table: "Downloads"), value: downloadSettings.summary) }
+                            icon: { Image(systemName: "arrow.down.circle") }
+                    }
+                    NavigationLink { TidalSettingsView() } label: {
+                        Label(String(localized: "Tidal lists", table: "Browse"), systemImage: "list.bullet.rectangle")
+                    }
+                    NavigationLink { AiSettingsView() } label: {
+                        Label(String(localized: "settings_ai", table: "AI"), systemImage: "sparkles")
                     }
                 }
 
@@ -91,6 +122,9 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
             .task { await measureStreams() }
             .onChange(of: settings.streamCacheDays) {
                 let days = UInt32(max(0, settings.streamCacheDays))

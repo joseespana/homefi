@@ -58,6 +58,13 @@ final class SettingsStore {
         UserDefaults.standard.object(forKey: resumePlaybackKey) as? Bool ?? true
     }
 
+    /// A short buzz on play, skip, seek, options, downloads and long presses (`Haptics`).
+    var haptics: Bool { didSet { defaults.set(haptics, forKey: Self.hapticsKey) } }
+    nonisolated static let hapticsKey = "haptics"
+    nonisolated static var savedHaptics: Bool {
+        UserDefaults.standard.object(forKey: hapticsKey) as? Bool ?? true
+    }
+
     /// What the settings offer, as on Android: days after the last play, 0 = until full.
     nonisolated static let streamCacheSteps = [1, 3, 7, 30, 0]
     nonisolated static let streamCacheDaysKey = "stream_cache_days"
@@ -82,6 +89,7 @@ final class SettingsStore {
         mascotScale = d.object(forKey: "mascot_scale") == nil ? 1 : CGFloat(d.double(forKey: "mascot_scale"))
         streamCacheDays = Self.savedStreamCacheDays
         resumePlayback = Self.savedResumePlayback
+        haptics = Self.savedHaptics
     }
 
     private func save(_ key: String, _ value: String?) {

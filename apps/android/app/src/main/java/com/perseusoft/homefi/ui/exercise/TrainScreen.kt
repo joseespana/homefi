@@ -1,5 +1,6 @@
 package com.perseusoft.homefi.ui.exercise
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,11 +10,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.DirectionsBike
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Brush
@@ -39,8 +42,22 @@ fun TrainScreen() {
     val ui by session.ui.collectAsStateWithLifecycle()
     val form by session.form.collectAsStateWithLifecycle()
     val chat by session.chat.collectAsStateWithLifecycle()
+    // the plan, a build or a failed build go back to My rides and the setup (a build is cancelled)
+    val back: (() -> Unit)? = when (val state = ui) {
+        is RideUi.Building -> session::cancelBuild
+        is RideUi.Preview -> if (state.rebuilding != null) session::cancelBuild else session::backToSetup
+        is RideUi.Failed -> session::backToSetup
+        else -> null
+    }
+    BackHandler(enabled = back != null) { back?.invoke() }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (back != null) {
+                TextButton(onClick = back, modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, null)
+                    Text(stringResource(R.string.rides_title), Modifier.padding(start = 8.dp))
+                }
+            }
             Hero(compact = ui != RideUi.Setup)
             when (val state = ui) {
                 RideUi.Setup -> {

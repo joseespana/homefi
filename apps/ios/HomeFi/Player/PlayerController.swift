@@ -1,5 +1,6 @@
 import AVFoundation
 import MediaPlayer
+import SwiftUI
 import UIKit
 
 /// Something the player can play: a file of the library or a Tidal track
@@ -22,12 +23,41 @@ struct PlayItem: Identifiable, Equatable {
     let coverURL: URL?
 
     static func == (a: PlayItem, b: PlayItem) -> Bool { a.id == b.id }
+
+    /// The song's stable key, same as Android's media id: `file:<path>` or `tidal:<id>`.
+    /// Two queue entries of the same song share it (unlike `id`).
+    var mediaId: String {
+        switch source {
+        case .file(let path): "file:" + path
+        case .tidal(let id): "tidal:" + id
+        }
+    }
+
+    /// The Tidal id when it streams from Tidal.
+    var tidalId: String? {
+        if case .tidal(let id) = source { id } else { nil }
+    }
 }
 
 extension PlayItem {
     init(_ t: LibraryTrack) {
         self.init(source: .file(t.path), title: t.title, artist: t.artist, album: t.album, genre: t.genre,
                   durationMs: t.durationMs, quality: t.quality, coverURL: nil)
+    }
+
+    /// A playlist (or ride) song: its file in the library when there is one, else its Tidal track;
+    /// nil when it has neither. `localCopy` is usually `library.localCopy(path:isrc:)`.
+    init?(entry: PlaylistEntry, localCopy: (_ path: String?, _ isrc: String?) -> LibraryTrack?) {
+        let cover = entry.coverUrl.flatMap(URL.init(string:))
+        if let track = localCopy(entry.localPath, entry.isrc) {
+            self.init(source: .file(track.path), title: track.title, artist: track.artist, album: track.album,
+                      genre: track.genre, durationMs: track.durationMs, quality: track.quality, coverURL: cover)
+        } else if let id = entry.tidalId, !id.isEmpty {
+            self.init(source: .tidal(id), title: entry.title, artist: entry.artist, album: entry.album, genre: "",
+                      durationMs: entry.durationMs > 0 ? entry.durationMs : nil, quality: nil, coverURL: cover)
+        } else {
+            return nil
+        }
     }
 
     init(_ h: SearchHit) {
@@ -47,10 +77,14 @@ final class PlayerController {
     private(set) var positionMs: Double = 0
     private(set) var durationMs: Double = 0
     var error: String?
+    /// The queue plays in a shuffled order (the songs after the one playing); `toggleShuffle` puts it back.
+    private(set) var isShuffled = false
+    private(set) var repeatMode: PlayerRepeatMode = .off
 
     var current: PlayItem? { queue.indices.contains(index) ? queue[index] : nil }
 
     @ObservationIgnored private let engine: HomefiEngine?
+    @ObservationIgnored private let notes: Notes
     @ObservationIgnored private let player = AVPlayer()
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
@@ -58,9 +92,30 @@ final class PlayerController {
     /// Brought back paused (see `restore`): Play loads the song and starts at this second.
     @ObservationIgnored private var cueMs: Double?
     @ObservationIgnored private var lastSavedMs: Double = 0
+    /// Tidal fetches running or done, by track id: a prefetch and the play of the same song share one fetch.
+    @ObservationIgnored private var streams: [String: Task<String, Error>] = [:]
+    /// The stream files of the song playing and the ones prefetched after it (never trimmed).
+    @ObservationIgnored private var keptStreams: [String: String] = [:]
+    /// Whether the song being loaded starts playing when ready (a pause while it loads says no).
+    @ObservationIgnored private var playWhenReady = true
+    /// The queue's order before shuffling, to put it back; nil when not shuffled (or the shuffle came back from a save).
+    @ObservationIgnored private var unshuffled: [PlayItem]?
 
-    init(engine: HomefiEngine?) {
+    /// Tidal songs fetched ahead of the one playing, so the next ones start at once (Android `TidalStreams.AHEAD`).
+    private static let prefetchAhead = 2
+    /// The stream cache's size cap (same as Android).
+    private static let streamCacheMaxBytes: UInt64 = 2 << 30
+
+    /// A monotonic clock in milliseconds (never jumps with the wall clock), for ride timing.
+    nonisolated static var nowMs: UInt64 { UInt64(ProcessInfo.processInfo.systemUptime * 1000) }
+    nonisolated var nowMs: UInt64 { Self.nowMs }
+
+    /// The key of the song playing (`file:<path>` / `tidal:<id>`), as Android's `currentMediaItem.mediaId`.
+    var mediaId: String? { current?.mediaId }
+
+    init(engine: HomefiEngine?, notes: Notes) {
         self.engine = engine
+        self.notes = notes
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] time in
             MainActor.assumeIsolated { self?.tick(time) }
@@ -68,7 +123,7 @@ final class PlayerController {
         endObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
                 guard let self, (note.object as? AVPlayerItem) === self.player.currentItem else { return }
-                self.next()
+                self.songEnded()
             }
         }
         setUpRemoteCommands()
@@ -80,6 +135,8 @@ final class PlayerController {
     func play(_ items: [PlayItem], at start: Int = 0, shuffle: Bool = false) {
         guard !items.isEmpty else { return }
         queue = shuffle ? items.shuffled() : items
+        isShuffled = shuffle
+        unshuffled = shuffle ? items : nil
         load(shuffle ? 0 : min(max(start, 0), items.count - 1))
     }
 
@@ -87,7 +144,63 @@ final class PlayerController {
     func enqueue(_ items: [PlayItem], next: Bool) {
         if current == nil { return play(items) }
         queue.insert(contentsOf: items, at: next ? index + 1 : queue.count)
+        if var original = unshuffled {
+            let at = next ? (current.flatMap { original.firstIndex(of: $0) }.map { $0 + 1 } ?? 0) : original.count
+            original.insert(contentsOf: items, at: at)
+            unshuffled = original
+        }
+        prefetch()
         saveResume()
+    }
+
+    /// Replaces the queue. `autoplay` false leaves it paused at the start of `start` (Play loads it),
+    /// like a ride's preview before Start.
+    func setQueue(_ items: [PlayItem], start: Int = 0, autoplay: Bool = true) {
+        guard !items.isEmpty else { return stopAll() }
+        queue = items
+        // a ride (or a preview) plays its songs in order, once: shuffle and repeat are off, as on Android
+        isShuffled = false
+        unshuffled = nil
+        repeatMode = .off
+        let first = min(max(start, 0), items.count - 1)
+        if autoplay { return load(first) }
+        cue(at: first)
+    }
+
+    /// Leaves the song at `first` ready and paused at its start (Play loads it).
+    private func cue(at first: Int) {
+        loadTask?.cancel()
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        index = first
+        isPlaying = false
+        isLoading = false
+        positionMs = 0
+        durationMs = Double(queue[first].durationMs ?? 0)
+        cueMs = 0
+        updateNowPlaying()
+        prefetch()
+        saveResume()
+    }
+
+    /// Swaps one queue entry (a ride's swapped song). The one playing restarts with the new song if it was playing.
+    func replace(at i: Int, with item: PlayItem) {
+        guard queue.indices.contains(i) else { return }
+        if let old = unshuffled?.firstIndex(of: queue[i]) { unshuffled?[old] = item }
+        queue[i] = item
+        if i == index {
+            if isPlaying || isLoading { load(i) } else { player.replaceCurrentItem(with: nil); cueMs = 0; positionMs = 0; updateNowPlaying() }
+        }
+        prefetch()
+        saveResume()
+    }
+
+    func play() {
+        if !isPlaying { toggle() }
+    }
+
+    func pause() {
+        if isPlaying { toggle() }
     }
 
     func skip(to i: Int) {
@@ -95,16 +208,41 @@ final class PlayerController {
         load(i)
     }
 
-    func next() {
-        if index + 1 < queue.count { load(index + 1) } else { player.pause(); player.seek(to: .zero); isPlaying = false; updateNowPlaying() }
+    /// The next song; after the last one it starts again with repeat All, else it stops at the start of the last.
+    func next() { advance(wrapping: true) }
+
+    private func advance(wrapping: Bool) {
+        if index + 1 < queue.count {
+            load(index + 1)
+        } else if wrapping, repeatMode == .all, !queue.isEmpty {
+            load(0)
+        } else {
+            loadTask?.cancel(); isLoading = false; player.pause(); player.seek(to: .zero); isPlaying = false; updateNowPlaying()
+        }
+    }
+
+    /// The song reached its end by itself: again with repeat One, else the next one.
+    private func songEnded() {
+        guard repeatMode == .one else { return next() }
+        player.seek(to: .zero)
+        activate()
+        player.play()
     }
 
     func previous() {
-        if positionMs > 3000 || index == 0 { seek(to: 0) } else { load(index - 1) }
+        if positionMs > 3000 { return seek(to: 0) }
+        if index > 0 { return load(index - 1) }
+        // the first song: with repeat All, back goes to the last one
+        if repeatMode == .all, queue.count > 1 { load(queue.count - 1) } else { seek(to: 0) }
     }
 
     func toggle() {
         guard current != nil else { return }
+        if isLoading {
+            playWhenReady.toggle()
+            isPlaying = playWhenReady
+            return updateNowPlaying()
+        }
         // brought back paused: nothing is loaded yet
         if let cue = cueMs, player.currentItem == nil {
             cueMs = nil
@@ -138,19 +276,31 @@ final class PlayerController {
         let item = queue[i]
         loadTask?.cancel()
         isLoading = true
+        playWhenReady = true
+        isPlaying = true
         updateNowPlaying()
+        prefetch()
         loadTask = Task {
             do {
                 let url = try await self.resolve(item)
                 guard !Task.isCancelled, self.current == item else { return }
                 self.player.replaceCurrentItem(with: AVPlayerItem(url: url))
                 if startMs > 0 { await self.player.seek(to: CMTime(seconds: startMs / 1000, preferredTimescale: 1000)) }
-                self.activate()
-                self.player.play()
-                self.isPlaying = true
+                if self.playWhenReady {
+                    self.activate()
+                    self.player.play()
+                }
+                self.isPlaying = self.playWhenReady
+            } catch HomefiError.Unplayable(let message) {
+                // Tidal won't stream this one (or only as Dolby Atmos): say so and go on, like Android's SkipUnplayable
+                guard !Task.isCancelled, self.current == item else { return }
+                self.notes.post(message.isEmpty ? Humane.generic : message)
+                self.isLoading = false
+                // never wraps: a queue of only unplayable songs must not loop forever
+                return self.advance(wrapping: false)
             } catch {
-                guard !Task.isCancelled else { return }
-                self.error = "\(item.title): \(error.localizedDescription)"
+                guard !Task.isCancelled, self.current == item else { return }
+                self.error = "\(item.title): \(Humane.message(for: error))"
                 self.isPlaying = false
             }
             self.isLoading = false
@@ -164,16 +314,88 @@ final class PlayerController {
         case .file(let path):
             return URL(fileURLWithPath: path)
         case .tidal(let id):
-            guard let engine else { throw PlayerError.noCore }
-            try FileManager.default.createDirectory(at: Folders.streamCache, withIntermediateDirectories: true)
-            let path = try await engine.fetchStream(trackId: id, cacheDir: Folders.streamCache.path, quality: nil)
-            // keep the cache bounded (2 GB and the set days, like Android), never the song about to play
-            _ = trimStreamCache(
-                cacheDir: Folders.streamCache.path, maxBytes: 2 << 30, keep: [path],
-                maxAgeDays: UInt32(max(0, SettingsStore.savedStreamCacheDays))
-            )
+            let path = try await stream(id)
+            trimStreams()
             return URL(fileURLWithPath: path)
         }
+    }
+
+    /// The local file of a Tidal track, fetched by the core into the stream cache (or found there).
+    /// One fetch per id at a time; a failed one is forgotten so it can be tried again.
+    private func stream(_ id: String) async throws -> String {
+        if let running = streams[id] {
+            let path = try await running.value
+            // the cache may have been cleared since (Settings → Clear cache)
+            if FileManager.default.fileExists(atPath: path) { return path }
+            if streams[id] == running { streams[id] = nil }
+        }
+        guard let engine else { throw PlayerError.noCore }
+        let task = Task<String, Error> {
+            try FileManager.default.createDirectory(at: Folders.streamCache, withIntermediateDirectories: true)
+            return try await engine.fetchStream(trackId: id, cacheDir: Folders.streamCache.path, quality: nil)
+        }
+        streams[id] = task
+        do {
+            let path = try await task.value
+            // still in the window (not dropped by a newer queue)
+            if streams[id] == task { keptStreams[id] = path }
+            return path
+        } catch {
+            if streams[id] == task { streams[id] = nil }
+            throw error
+        }
+    }
+
+    /// The Tidal ids of the song playing and the next `prefetchAhead`.
+    private var streamWindow: [String] {
+        guard queue.indices.contains(index) else { return [] }
+        let last = min(queue.count - 1, index + Self.prefetchAhead)
+        return queue[index...last].compactMap(\.tidalId)
+    }
+
+    /// Fetches the next Tidal songs in the background so they start at once; failures are left for
+    /// their turn (an unplayable one is skipped then).
+    private func prefetch() {
+        let window = streamWindow
+        // forget fetches outside the window: their files may be trimmed now
+        let inWindow = Set(window)
+        for id in streams.keys where !inWindow.contains(id) {
+            streams[id] = nil
+            keptStreams[id] = nil
+        }
+        let ahead = window.filter { $0 != current?.tidalId }
+        guard engine != nil, !ahead.isEmpty else { return }
+        Task {
+            for id in ahead { _ = try? await self.stream(id) }
+            self.trimStreams()
+        }
+    }
+
+    /// Keeps the cache bounded (2 GB and the set days, like Android), never the songs playing or prefetched.
+    private func trimStreams() {
+        let keep = Array(keptStreams.values)
+        let days = UInt32(max(0, SettingsStore.savedStreamCacheDays))
+        let maxBytes = Self.streamCacheMaxBytes
+        Task.detached(priority: .utility) {
+            _ = trimStreamCache(cacheDir: Folders.streamCache.path, maxBytes: maxBytes, keep: keep, maxAgeDays: days)
+        }
+    }
+
+    private func stopAll() {
+        loadTask?.cancel()
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        queue = []
+        index = -1
+        isShuffled = false
+        unshuffled = nil
+        isPlaying = false
+        isLoading = false
+        positionMs = 0
+        durationMs = 0
+        cueMs = nil
+        updateNowPlaying()
+        saveResume()
     }
 
     private func activate() {
@@ -207,6 +429,8 @@ final class PlayerController {
         }
         guard !items.isEmpty else { return }
         queue = items
+        isShuffled = saved.shuffle
+        repeatMode = Self.repeatMode(saved.repeat)
         index = min(Int(saved.index), items.count - 1)
         positionMs = Double(saved.positionMs)
         durationMs = Double(items[index].durationMs ?? 0)
@@ -232,10 +456,78 @@ final class PlayerController {
                               coverUrl: item.coverURL?.absoluteString, durationMs: item.durationMs)
         }
         let saved = ResumeQueue(songs: songs, index: UInt32(max(0, index)), positionMs: UInt64(max(0, positionMs)),
-                                shuffle: false, repeat: "off")
+                                shuffle: isShuffled, repeat: repeatMode.saved)
         Task.detached(priority: .utility) {
             try? FileManager.default.createDirectory(atPath: (file as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
             try? saveResumeQueue(file: file, queue: saved)
+        }
+    }
+
+    // MARK: - queue editing, shuffle and repeat
+
+    func removeFromQueue(at i: Int) {
+        guard queue.indices.contains(i) else { return }
+        guard queue.count > 1 else { return stopAll() }
+        let removed = queue.remove(at: i)
+        if let old = unshuffled?.firstIndex(of: removed) { unshuffled?.remove(at: old) }
+        if i < index {
+            index -= 1
+            prefetch()
+            saveResume()
+        } else if i == index {
+            // the song playing goes: the one after it takes its place (the last one's neighbour when it was last)
+            let was = isPlaying || isLoading
+            if i < queue.count, was { load(i) } else { cue(at: min(i, queue.count - 1)) }
+        } else {
+            prefetch()
+            saveResume()
+        }
+    }
+
+    /// Same contract as `List.onMove`. The song playing keeps playing and `index` follows it.
+    func moveInQueue(from source: IndexSet, to destination: Int) {
+        guard let playing = current else { return }
+        queue.move(fromOffsets: source, toOffset: destination)
+        index = queue.firstIndex(of: playing) ?? index
+        prefetch()
+        saveResume()
+    }
+
+    /// Android semantics: the song playing stays and the rest play in a random order; off puts the queue back.
+    func toggleShuffle() {
+        guard let playing = current else { return }
+        if isShuffled {
+            if let original = unshuffled, let at = original.firstIndex(of: playing) {
+                queue = original
+                index = at
+            }
+            unshuffled = nil
+            isShuffled = false
+        } else {
+            unshuffled = queue
+            queue = [playing] + queue.filter { $0 != playing }.shuffled()
+            index = 0
+            isShuffled = true
+        }
+        prefetch()
+        saveResume()
+    }
+
+    /// Off, then all, then one.
+    func cycleRepeat() {
+        repeatMode = switch repeatMode {
+        case .off: .all
+        case .all: .one
+        case .one: .off
+        }
+        saveResume()
+    }
+
+    private static func repeatMode(_ saved: String) -> PlayerRepeatMode {
+        switch saved {
+        case "all": .all
+        case "one": .one
+        default: .off
         }
     }
 
@@ -274,6 +566,19 @@ final class PlayerController {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 }
+
+extension PlayerRepeatMode {
+    /// The word the resume file keeps (the same as Android's).
+    var saved: String {
+        switch self {
+        case .off: "off"
+        case .all: "all"
+        case .one: "one"
+        }
+    }
+}
+
+extension PlayerController: QueueEditing, ShuffleRepeatControlling {}
 
 enum PlayerError: LocalizedError {
     case noCore

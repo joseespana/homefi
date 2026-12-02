@@ -50,13 +50,21 @@ the Library to rescan. Tidal streams through the core into the caches folder
 
 ## State
 
-Done: library (songs / albums / artists, embedded covers, play next / add to
-queue), Tidal sign-in (device code), favorites and search, player with
-background audio and lock-screen controls, the mascot (1:1 port of Android,
-with sideways turns) as the player's stage, settings (theme and every mascot
-option, same keys as Android), English and Spanish.
+Done (December 2026, not yet tried on a real iPhone): five tabs (Home, Library,
+Search, Train, Downloads; Settings from the gear). Home with recents and the
+Train card; library with .m3u and HomeFi playlists; Tidal with the personal-use
+notice before signing in, collection, full search, artist / album / playlist
+pages, paging and album versions; downloads to Files › HomeFi › Downloads;
+player with the 8 layouts and retro skins, progress styles, queue editing,
+shuffle / repeat, output picker, lyrics (normal and karaoke); songs Tidal only
+offers in Dolby Atmos are skipped with a note; ride mode (My rides, setup, AI
+chat, preview with the mountain, ride screen with cues, callouts and karaoke,
+summary, bike settings and calibration, offline rides; the ride screen also
+turns sideways); AI with your own key in the iOS Keychain and the spending
+guard; the mascot; English and Spanish.
 
-Pending (to match Android): downloads, Tidal artist / album / playlist pages,
-.m3u playlists, Home with recents, the 8 player layouts and retro skins,
-progress bar styles, output picker, audio analysis for the mascot (it uses
-120 BPM and medium energy for now), shared control (car mode).
+Pending (to match Android): ride on the TV, AI playlists (chat, party,
+concert), Sound / EQ, DJ, shared control, audio analysis for the mascot (fixed
+120 BPM), crossfade (ride songs change with a cut), CarPlay. Swift does not
+cancel a running Rust call: a cancelled build or download finishes in the
+background and its result is ignored.

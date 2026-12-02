@@ -33,105 +33,170 @@ struct MiniPlayer: View {
     }
 }
 
-/// The cover of what plays: embedded art for files, Tidal's for streams.
+/// The cover of what plays: embedded art for files, Tidal's for streams. `size` nil = as big as the room.
 struct Cover: View {
     let item: PlayItem
     let size: CGFloat?
+    var radius: CGFloat?
 
     var body: some View {
-        Group {
-            switch item.source {
-            case .file(let path):
-                if let size { LocalCover(path: path, size: size) } else { BigLocalCover(path: path) }
-            case .tidal:
-                AsyncImage(url: item.coverURL) { $0.resizable().scaledToFit() } placeholder: { Color.secondary.opacity(0.2) }
-                    .frame(width: size, height: size)
-                    .clipShape(RoundedRectangle(cornerRadius: size == nil ? 18 : 6))
-            }
-        }
+        SquareCover(item: item, radius: radius ?? (size == nil ? 18 : 6), size: size)
     }
 }
 
-private struct BigLocalCover: View {
-    let path: String
-    @State private var image: UIImage?
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 18).fill(.quaternary)
-            if let image { Image(uiImage: image).resizable().scaledToFit() } else { Image(systemName: "music.note").font(.system(size: 80)).foregroundStyle(.secondary) }
-        }
-        .aspectRatio(1, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .task(id: path) {
-            let p = path
-            image = await Task.detached { Covers.local(p) }.value
-        }
-    }
-}
-
+/// The full-screen player (a sheet): eight layouts over the same controls, with the lyrics in place of
+/// the layout when asked, the queue, the audio output and the layout picker one tap away.
 struct NowPlayingView: View {
     @Environment(PlayerController.self) private var player
-    @Environment(SettingsStore.self) private var settings
+    @Environment(PlayerSettingsStore.self) private var prefs
+    @Environment(LyricsStore.self) private var lyricsStore
     @Environment(\.dismiss) private var dismiss
-    @State private var scrubbing: Double?
+    @State private var queueOpen = false
+    @State private var outputsOpen = false
+    @State private var lyricsOpen = false
+    /// The song whose lyrics were closed by hand: auto-open leaves it alone.
+    @State private var lyricsClosedFor: String?
+    @State private var forward = true
+    @State private var output = AudioOutputWatcher()
 
     var body: some View {
-        @Bindable var settings = settings
-        VStack(spacing: 18) {
-            Capsule().fill(.secondary).frame(width: 40, height: 5).padding(.top, 8)
-            if let item = player.current {
-                TabView(selection: $settings.stage) {
-                    Cover(item: item, size: nil).padding(.horizontal, 24).tag(Stage.cover)
-                    MascotStage(item: item).tag(Stage.mascot)
-                }
-                .tabViewStyle(.page(indexDisplayMode: .always))
-                .indexViewStyle(.page(backgroundDisplayMode: .always))
-
-                VStack(spacing: 4) {
-                    Text(item.title).font(.title2.bold()).lineLimit(1)
-                    Text(item.artist).font(.title3).foregroundStyle(.secondary).lineLimit(1)
-                    if let q = item.quality, !q.isEmpty {
-                        Text(q).font(.caption.weight(.semibold)).padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(.green.opacity(0.15), in: Capsule()).foregroundStyle(.green)
-                    }
-                }
-                .padding(.horizontal)
-
-                VStack(spacing: 2) {
-                    Slider(value: Binding(get: { scrubbing ?? player.positionMs }, set: { scrubbing = $0 }),
-                           in: 0...max(player.durationMs, 1)) { editing in
-                        if !editing, let s = scrubbing { player.seek(to: s); scrubbing = nil }
-                    }
-                    HStack {
-                        Text(clock(scrubbing ?? player.positionMs))
-                        Spacer()
-                        Text(clock(player.durationMs))
-                    }
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 24)
-
-                HStack(spacing: 44) {
-                    Button("Previous", systemImage: "backward.fill") { player.previous() }
-                    Button(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.circle.fill" : "play.circle.fill") { player.toggle() }
-                        .font(.system(size: 72))
-                    Button("Next", systemImage: "forward.fill") { player.next() }
-                }
-                .labelStyle(.iconOnly)
-                .font(.largeTitle)
-                .padding(.bottom, 24)
+        let layout = prefs.layout
+        let look = PlayerLook.of(layout)
+        let mediaId = player.mediaId
+        let hasLyrics = mediaId.flatMap { lyricsStore.state(for: $0) }?.lyrics != nil
+        ZStack {
+            if let background = look.background {
+                background.ignoresSafeArea()
             } else {
-                Spacer()
-                Text("Nothing playing").foregroundStyle(.secondary)
-                Spacer()
+                PlayerBackdrop(item: player.current, strong: layout == .immersive)
             }
+            VStack(spacing: 0) {
+                TopBar(
+                    layout: layout, lyricsOpen: lyricsOpen, output: output,
+                    onClose: { dismiss() },
+                    onLyrics: { if lyricsOpen { closeLyrics() } else { lyricsOpen = true } },
+                    onOutputs: { outputsOpen = true },
+                    onQueue: { queueOpen = true }
+                )
+                if player.current == nil {
+                    Spacer()
+                    Text("Nothing playing", tableName: "Player").foregroundStyle(.secondary)
+                    Spacer()
+                } else {
+                    GeometryReader { geo in
+                        content(layout: layout)
+                            .environment(\.playerCompact, geo.size.height < playerCompactHeight)
+                            .environment(\.trackForward, forward)
+                            .frame(width: geo.size.width, height: geo.size.height)
+                    }
+                    .padding(.horizontal, PlayerSpace.l)
+                    .padding(.vertical, PlayerSpace.xs)
+                }
+            }
+        }
+        .modifier(PlayerScheme(scheme: look.scheme))
+        .tint(layout.accent ?? .homefiAccent)
+        .sheet(isPresented: $queueOpen) { QueueSheet() }
+        .sheet(isPresented: $outputsOpen) { OutputPicker() }
+        .task(id: (mediaId ?? "") + (lyricsOpen || prefs.lyricsAutoOpen ? "+" : "-")) {
+            if let mediaId, lyricsOpen || prefs.lyricsAutoOpen { lyricsStore.request(mediaId) }
+        }
+        .onChange(of: hasLyrics) { _, has in autoOpenIfWanted(has: has, mediaId: mediaId) }
+        .onChange(of: mediaId) { _, id in autoOpenIfWanted(has: id.flatMap { lyricsStore.state(for: $0) }?.lyrics != nil, mediaId: id) }
+        .onChange(of: player.index) { old, new in
+            // next, or wrapping from the last song to the first, goes forward; anything else back
+            let last = player.queue.count - 1
+            forward = (old == last && new == 0 && last > 0) ? true : ((old == 0 && new == last && last > 0) ? false : new >= old)
+        }
+        .animation(.easeInOut(duration: 0.3), value: lyricsOpen)
+        .animation(.easeInOut(duration: 0.3), value: layout)
+    }
+
+    @ViewBuilder
+    private func content(layout: PlayerLayout) -> some View {
+        if lyricsOpen {
+            LyricsLayoutView(layout: layout, onClose: closeLyrics).transition(.move(edge: .bottom).combined(with: .opacity))
+        } else {
+            Group {
+                switch layout {
+                case .classic: ClassicLayout()
+                case .immersive: ImmersiveLayout()
+                case .vinyl: VinylLayout()
+                case .studio: StudioLayout()
+                case .retroAmp: RetroAmpLayout()
+                case .luna: LunaLayout()
+                case .aluminum: AluminumLayout()
+                case .web2000: Web2000Layout()
+                }
+            }
+            .id(layout)
+            .transition(.opacity)
         }
     }
 
-    private func clock(_ ms: Double) -> String {
-        let s = Int(ms / 1000)
-        return String(format: "%d:%02d", s / 60, s % 60)
+    private func closeLyrics() {
+        lyricsOpen = false
+        lyricsClosedFor = player.mediaId
+    }
+
+    private func autoOpenIfWanted(has: Bool, mediaId: String?) {
+        if prefs.lyricsAutoOpen, has, lyricsClosedFor != mediaId { lyricsOpen = true }
+    }
+}
+
+/// The retro skins force their own light or dark so system colours read on their backgrounds.
+private struct PlayerScheme: ViewModifier {
+    let scheme: ColorScheme?
+
+    func body(content: Content) -> some View {
+        if let scheme { content.environment(\.colorScheme, scheme) } else { content }
+    }
+}
+
+/// Close, lyrics, layout picker, audio output and queue.
+private struct TopBar: View {
+    @Environment(PlayerSettingsStore.self) private var prefs
+    @Environment(PlayerController.self) private var player
+    let layout: PlayerLayout
+    let lyricsOpen: Bool
+    let output: AudioOutputWatcher
+    let onClose: () -> Void
+    let onLyrics: () -> Void
+    let onOutputs: () -> Void
+    let onQueue: () -> Void
+
+    var body: some View {
+        @Bindable var prefs = prefs
+        HStack(spacing: 0) {
+            barButton("chevron.down", label: "Close player", action: onClose)
+            Spacer()
+            barButton("quote.bubble", label: lyricsOpen ? "Close lyrics" : "Show lyrics", tint: lyricsOpen ? LyricsPalette.of(layout).fill : nil, action: onLyrics)
+            Menu {
+                Picker(String(localized: "Player layout", table: "Player"), selection: $prefs.layout) {
+                    ForEach(PlayerLayout.allCases) { Label($0.label, systemImage: $0.symbol).tag($0) }
+                }
+            } label: {
+                Image(systemName: "square.grid.2x2").frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel(Text("Player layout", tableName: "Player"))
+            barButton(output.kind.symbol, label: "Audio output", action: onOutputs)
+            barButton("list.bullet", label: "Queue", enabled: !player.queue.isEmpty, action: onQueue)
+        }
+        .font(.system(size: 18, weight: .medium))
+        .foregroundStyle(.primary)
+        .padding(.horizontal, PlayerSpace.xs)
+        .frame(height: 48)
+    }
+
+    private func barButton(_ symbol: String, label: LocalizedStringKey, tint: Color? = nil, enabled: Bool = true, action: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.tap()
+            action()
+        } label: {
+            Image(systemName: symbol).foregroundStyle(tint ?? Color.primary).frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .disabled(!enabled)
+        .accessibilityLabel(Text(label, tableName: "Player"))
     }
 }
 

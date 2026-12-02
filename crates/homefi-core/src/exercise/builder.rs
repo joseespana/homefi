@@ -683,9 +683,9 @@ pub(super) async fn add_searches(
     }
 }
 
-/// Tidal songs found for `genre` (the ones Tidal lets play) as candidates.
+/// Tidal songs found for `genre` (the ones that play here, see [`Track::plays_here`]) as candidates.
 fn add_tracks(pool: &mut Pool, tracks: Vec<Track>, genre: &str, library: &LibraryIndex, prefer_library: bool) {
-    for track in tracks.into_iter().filter(|t| t.allow_streaming) {
+    for track in tracks.into_iter().filter(Track::plays_here) {
         let bpm = track.bpm.and_then(positive_bpm).map(|b| (b, BpmSource::Tidal));
         let entry = entry_from_track(&track, library, prefer_library, EntryTag::Plain, String::new());
         let popularity = track.popularity.map(popularity_0_100);

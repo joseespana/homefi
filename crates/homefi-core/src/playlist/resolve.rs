@@ -336,7 +336,7 @@ pub(crate) async fn best_on_tidal(api: &TidalApi, candidate: &SongCandidate) -> 
         .items
         .into_iter()
         .chain(top)
-        .filter(|t| t.allow_streaming && seen.insert(t.id))
+        .filter(|t| t.plays_here() && seen.insert(t.id))
         .map(|t| {
             let s = score(candidate, &t);
             (t, s)

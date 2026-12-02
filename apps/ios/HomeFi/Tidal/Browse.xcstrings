@@ -1,0 +1,926 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%lld in total": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld en total"
+          }
+        }
+      }
+    },
+    "%lld songs": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld canciones"
+          }
+        }
+      }
+    },
+    "%lld songs · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld canciones · %@"
+          }
+        }
+      }
+    },
+    "%lld songs · %lld not on this device": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld canciones · %lld no están en este dispositivo"
+          }
+        }
+      }
+    },
+    "%lld tracks": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld track"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tracks"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld canción"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld canciones"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld versions": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld versiones"
+          }
+        }
+      }
+    },
+    "(%lld extra)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(%lld extra)"
+          }
+        }
+      }
+    },
+    "Add to queue": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregar a la cola"
+          }
+        }
+      }
+    },
+    "Album versions": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versiones de álbumes"
+          }
+        }
+      }
+    },
+    "Albums": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Álbumes"
+          }
+        }
+      }
+    },
+    "Approve HomeFi on tidal.com with this code:": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aprueba HomeFi en tidal.com con este código:"
+          }
+        }
+      }
+    },
+    "Artists": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artistas"
+          }
+        }
+      }
+    },
+    "Atmos needs an Atmos device, and downloads skip Atmos tracks.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atmos requiere un equipo Atmos, y las descargas se saltan las canciones en Atmos."
+          }
+        }
+      }
+    },
+    "Before you keep using Tidal": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antes de seguir usando Tidal"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar"
+          }
+        }
+      }
+    },
+    "Chat": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat"
+          }
+        }
+      }
+    },
+    "Clean": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpia"
+          }
+        }
+      }
+    },
+    "Clear": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpiar"
+          }
+        }
+      }
+    },
+    "Collection": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colección"
+          }
+        }
+      }
+    },
+    "Connect with Tidal": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectar con Tidal"
+          }
+        }
+      }
+    },
+    "Continue": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuar"
+          }
+        }
+      }
+    },
+    "Continue listening": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seguir escuchando"
+          }
+        }
+      }
+    },
+    "Couldn't load more": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo cargar más"
+          }
+        }
+      }
+    },
+    "DEFAULT": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PREDETERMINADA"
+          }
+        }
+      }
+    },
+    "Delete": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar"
+          }
+        }
+      }
+    },
+    "Dolby Atmos": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dolby Atmos"
+          }
+        }
+      }
+    },
+    "Dolby Atmos needs an Atmos device, and downloads skip Atmos tracks: pick a stereo version to keep it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dolby Atmos requiere un equipo Atmos, y las descargas se saltan las canciones en Atmos: elige una versión estéreo para guardarlo."
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo"
+          }
+        }
+      }
+    },
+    "EPs and singles": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EPs y sencillos"
+          }
+        }
+      }
+    },
+    "Explicit": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explícita"
+          }
+        }
+      }
+    },
+    "Explicit or clean": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explícita o limpia"
+          }
+        }
+      }
+    },
+    "Good afternoon": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buenas tardes"
+          }
+        }
+      }
+    },
+    "Good evening": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buenas noches"
+          }
+        }
+      }
+    },
+    "Good morning": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buenos días"
+          }
+        }
+      }
+    },
+    "Home": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicio"
+          }
+        }
+      }
+    },
+    "HomeFi is an independent project, not affiliated with or endorsed by TIDAL. It requires your own paid TIDAL subscription. It is for personal, non-commercial use only: listening to and keeping copies, for yourself and on your own devices, of music your subscription gives you access to. Do not share, sell, upload or distribute the files, and do not use them in public or commercial settings. You are responsible for complying with TIDAL's terms and your country's copyright laws. If you cancel your subscription, delete what you downloaded.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HomeFi es un proyecto independiente, sin relación con TIDAL ni respaldado por TIDAL. Para usarlo necesitas tu propia suscripción de pago a TIDAL. Es solo para uso personal y no comercial: escuchar y guardar copias para ti, en tus propios dispositivos, de la música a la que tu suscripción te da acceso. No compartas, vendas, subas ni distribuyas los archivos, y no los uses en lugares públicos o comerciales. Tú eres responsable de cumplir los términos de TIDAL y las leyes de derechos de autor de tu país. Si cancelas tu suscripción, borra lo que descargaste."
+          }
+        }
+      }
+    },
+    "I understand and accept": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entiendo y acepto"
+          }
+        }
+      }
+    },
+    "Indoor cycling to the beat of your music": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ciclismo indoor al ritmo de tu música"
+          }
+        }
+      }
+    },
+    "Latest remaster": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Última remasterización"
+          }
+        }
+      }
+    },
+    "Load lists as you scroll": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargar listas al desplazarte"
+          }
+        }
+      }
+    },
+    "Made by HomeFi": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hechas con HomeFi"
+          }
+        }
+      }
+    },
+    "My playlists": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mis playlists"
+          }
+        }
+      }
+    },
+    "No playlists found. HomeFi reads the playlist files in your music folders.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontraron playlists. HomeFi lee los archivos de listas que hay en tus carpetas de música."
+          }
+        }
+      }
+    },
+    "None of this playlist's songs are on this iPhone.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninguna canción de esta playlist está en este iPhone."
+          }
+        }
+      }
+    },
+    "Nothing here yet.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay nada aquí."
+          }
+        }
+      }
+    },
+    "On this device": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En este dispositivo"
+          }
+        }
+      }
+    },
+    "On this iPhone": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En este iPhone"
+          }
+        }
+      }
+    },
+    "One card per album": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una tarjeta por álbum"
+          }
+        }
+      }
+    },
+    "Open": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir"
+          }
+        }
+      }
+    },
+    "Original": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original"
+          }
+        }
+      }
+    },
+    "Original or remaster": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original o remasterizada"
+          }
+        }
+      }
+    },
+    "Other versions": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otras versiones"
+          }
+        }
+      }
+    },
+    "Other versions (%lld)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otras versiones (%lld)"
+          }
+        }
+      }
+    },
+    "Party": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fiesta"
+          }
+        }
+      }
+    },
+    "Play": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproducir"
+          }
+        }
+      }
+    },
+    "Play next": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproducir a continuación"
+          }
+        }
+      }
+    },
+    "Play something from your library or Tidal and it will show up here.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproduce algo de tu biblioteca o de Tidal y aparecerá aquí."
+          }
+        }
+      }
+    },
+    "Playlist deleted": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlist borrada"
+          }
+        }
+      }
+    },
+    "Playlists": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlists"
+          }
+        }
+      }
+    },
+    "Playlists, albums and favorites show the first songs right away and load the rest as you scroll. Off: each list loads whole before it shows. Play all, Shuffle, Queue and Download always use the whole list.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las playlists, álbumes y favoritos muestran las primeras canciones de inmediato y cargan el resto mientras te desplazas. Apagado: cada lista se carga completa antes de mostrarse. Reproducir todo, Aleatorio, Cola y Descargar siempre usan la lista completa."
+          }
+        }
+      }
+    },
+    "Recent albums": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Álbumes recientes"
+          }
+        }
+      }
+    },
+    "Recent searches": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Búsquedas recientes"
+          }
+        }
+      }
+    },
+    "Recently played": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escuchado recientemente"
+          }
+        }
+      }
+    },
+    "Retry": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reintentar"
+          }
+        }
+      }
+    },
+    "Ride": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rutina"
+          }
+        }
+      }
+    },
+    "Search": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar"
+          }
+        }
+      }
+    },
+    "Search for music or paste a Tidal link (track, album, playlist, mix, artist).": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busca música o pega un enlace de Tidal (canción, álbum, playlist, mix, artista)."
+          }
+        }
+      }
+    },
+    "Search or paste a Tidal link": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busca o pega un enlace de Tidal"
+          }
+        }
+      }
+    },
+    "Shuffle": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aleatorio"
+          }
+        }
+      }
+    },
+    "Sign in to stream and search Tidal": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicia sesión para escuchar y buscar en Tidal"
+          }
+        }
+      }
+    },
+    "Sign out of Tidal": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar sesión de Tidal"
+          }
+        }
+      }
+    },
+    "Songs": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Canciones"
+          }
+        }
+      }
+    },
+    "Start a ride": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empezar una rutina"
+          }
+        }
+      }
+    },
+    "Stereo": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estéreo"
+          }
+        }
+      }
+    },
+    "Stereo or Dolby Atmos": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estéreo o Dolby Atmos"
+          }
+        }
+      }
+    },
+    "Streaming from Tidal": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streaming desde Tidal"
+          }
+        }
+      }
+    },
+    "That song is not on this iPhone any more.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esa canción ya no está en este iPhone."
+          }
+        }
+      }
+    },
+    "The highest quality wins among the rest; deluxe editions and box sets only when there is nothing else.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entre las demás gana la mejor calidad; las ediciones deluxe y las cajas solo cuando no hay otra."
+          }
+        }
+      }
+    },
+    "Tidal link detected": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enlace de Tidal detectado"
+          }
+        }
+      }
+    },
+    "Tidal lists": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listas de Tidal"
+          }
+        }
+      }
+    },
+    "Tidal lists some albums several times: explicit and clean, stereo and Dolby Atmos, 16 and 24-bit, remasters, deluxe box sets. On, they share one card with a “versions” chip to pick another, and the album page shows “Other versions”. Off, every release shows as Tidal lists it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidal muestra algunos álbumes varias veces: explícita y limpia, estéreo y Dolby Atmos, 16 y 24 bits, remasterizaciones, cajas deluxe. Encendido, comparten una tarjeta con un botón de “versiones” para elegir otra, y la página del álbum muestra “Otras versiones”. Apagado, cada edición aparece como la lista Tidal."
+          }
+        }
+      }
+    },
+    "Top hit": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mejor resultado"
+          }
+        }
+      }
+    },
+    "Top songs": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Canciones populares"
+          }
+        }
+      }
+    },
+    "Tracks": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Canciones"
+          }
+        }
+      }
+    },
+    "Undo": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deshacer"
+          }
+        }
+      }
+    },
+    "VIEWING": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VIENDO"
+          }
+        }
+      }
+    },
+    "When both exist; explicit is the artist's original.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuando existen las dos; la explícita es la original del artista."
+          }
+        }
+      }
+    },
+    "Which one shows first: Settings → Tidal account": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuál se muestra primero: Ajustes → Cuenta de Tidal"
+          }
+        }
+      }
+    },
+    "needs an Atmos device": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "requiere equipo Atmos"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

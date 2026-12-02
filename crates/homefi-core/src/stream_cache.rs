@@ -11,9 +11,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use crate::api::TidalApi;
-use crate::config::Config;
+use crate::config::{Config, MediaFilter};
+use crate::download::engine::{skip_reason, SkipWhy};
 use crate::download::{DownloadOptions, Downloader, Event};
 use crate::error::{Error, Result};
+use crate::humane::{language, Lang};
 use crate::quality::TrackQuality;
 use crate::resource::{Resource, ResourceKind};
 
@@ -32,6 +34,9 @@ pub fn options(config: &Config, dir: &Path, quality: TrackQuality) -> DownloadOp
     opts.scan_dir = dir.to_path_buf();
     opts.template_override = Some("{item.id}".into());
     opts.track_quality = quality;
+    // no player here decodes Dolby Atmos (E-AC-3): such a song is skipped, whatever the download settings say
+    opts.atmos_filter = MediaFilter::None;
+    opts.videos_filter = MediaFilter::Allow;
     opts.skip_existing = true;
     opts.write_lrc_file = false;
     opts.fail_fast = false;
@@ -118,21 +123,51 @@ impl Drop for FetchEntry {
 }
 
 async fn download(api: TidalApi, opts: DownloadOptions, resource: &Resource) -> Result<PathBuf> {
-    let found: Arc<Mutex<std::result::Result<PathBuf, String>>> =
-        Arc::new(Mutex::new(Err("track not available".into())));
+    let found: Arc<Mutex<std::result::Result<PathBuf, Skip>>> =
+        Arc::new(Mutex::new(Err(Skip::Failed("track not available".into()))));
     let sink = found.clone();
     let observer = Arc::new(move |event: Event| {
         let result = match event {
             Event::Finished { path, .. } | Event::Exists { path, .. } => Ok(path),
-            Event::Skipped { reason, .. } => Err(reason),
-            Event::Failed { message, .. } => Err(message),
+            Event::Skipped { reason, .. } => Err(Skip::Unplayable(reason)),
+            Event::Failed { message, .. } => Err(Skip::Failed(message)),
             _ => return,
         };
         *sink.lock().unwrap_or_else(|e| e.into_inner()) = result;
     });
     Downloader::new(api, opts, observer).run(std::slice::from_ref(resource)).await?;
     let result = found.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    result.map_err(Error::Stream)
+    result.map_err(|skip| match skip {
+        Skip::Unplayable(reason) => Error::Unplayable(unplayable_words(&reason)),
+        Skip::Failed(message) => Error::Stream(message),
+    })
+}
+
+/// Why [`download`] gave no file.
+#[derive(Clone)]
+enum Skip {
+    /// The engine left the song out (Tidal won't stream it, or only as Dolby Atmos).
+    Unplayable(String),
+    Failed(String),
+}
+
+/// The skip as the player says it: the song can't play here, and the player moves on.
+fn unplayable_words(reason: &str) -> String {
+    let es = language() == Lang::Es;
+    if reason == skip_reason(SkipWhy::NoStreaming) {
+        return if es {
+            "Tidal no permite reproducir esta canción."
+        } else {
+            "Tidal doesn't allow this song to be played."
+        }
+        .to_owned();
+    }
+    if es {
+        "Tidal solo entrega esta canción en Dolby Atmos, y HomeFi no puede reproducirla."
+    } else {
+        "Tidal only offers this song in Dolby Atmos, which HomeFi can't play."
+    }
+    .to_owned()
 }
 
 /// Deletes the songs not played for `max_age` (when set), then the oldest ones
@@ -172,6 +207,14 @@ fn trim_files(
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn a_skipped_song_is_unplayable_in_plain_words() {
+        let words = unplayable_words(&skip_reason(SkipWhy::AtmosOff));
+        assert!(words.contains("Dolby Atmos") && !words.contains("settings") && !words.contains("ajustes"));
+        assert!(unplayable_words(&skip_reason(SkipWhy::NoStreaming)).contains("Tidal"));
+        assert!(matches!(Error::Unplayable(words).problem(), crate::humane::Problem::Worded));
+    }
 
     #[test]
     fn trim_keeps_queued_and_newest() {

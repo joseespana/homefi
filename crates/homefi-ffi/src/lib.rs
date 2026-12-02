@@ -51,6 +51,9 @@ pub enum HomefiError {
     InvalidLink { message: String },
     #[error("{message}")]
     Failed { message: String },
+    /// A Tidal song this app can't play: the player skips to the next one.
+    #[error("{message}")]
+    Unplayable { message: String },
 }
 
 impl From<homefi_core::Error> for HomefiError {
@@ -62,6 +65,7 @@ impl From<homefi_core::Error> for HomefiError {
         match e {
             homefi_core::Error::NotLoggedIn(_) => Self::NotLoggedIn { message },
             homefi_core::Error::Resource(_) => Self::InvalidLink { message },
+            homefi_core::Error::Unplayable(_) => Self::Unplayable { message },
             _ => Self::Failed { message },
         }
     }

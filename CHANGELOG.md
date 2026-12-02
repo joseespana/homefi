@@ -7,6 +7,28 @@ the core library and the Android app.
 
 ## [Unreleased]
 
+### Added
+
+- iPhone, nearly level with Android: ride mode (My rides, building a ride with or without AI, the plan with its
+  mountain, the ride screen with cues, callouts and karaoke, also sideways, the summary, bike settings and
+  calibration, offline rides); Home with recents; full Tidal (collection, search, artist, album and playlist pages,
+  album versions) behind the personal-use notice; playlists in the library; downloads to Files › HomeFi ›
+  Downloads; the 8 player layouts with lyrics, queue editing, shuffle and repeat, and the output picker; AI with
+  your own key kept in the iPhone's Keychain, and the spending guard. Still to come on iPhone: rides on the TV,
+  AI playlists, Sound, DJ and shared control. The iPhone app is still installed by hand from a Mac.
+
+### Fixed
+
+- Rides and AI playlists no longer pick Tidal songs that have a Dolby Atmos version. Tidal hands HomeFi those
+  songs only in Dolby Atmos, which no HomeFi player can play, so a new ride could stop with "Tidal sent something
+  unexpected". If one still turns up (in a ride made before this fix), the phone and the TV skip it, say why in
+  plain words and play the next song.
+- Phone and TV: the back button. On a ride's plan, while it's being built or when the build failed, it goes back
+  to My rides (there's also a "← My rides" button at the top). During a ride it hides the ride, which keeps going,
+  and the bar at the bottom brings it back. On the summary it's "Done". On any other tab it goes to Home first
+  instead of closing the app.
+- Security: updated two libraries with known flaws (`cookie` and `url`).
+
 ## [1.5.22] - 2026-11-30
 
 

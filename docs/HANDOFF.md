@@ -333,10 +333,12 @@ los visuales. Probado en la Mac con jack a 96 kHz y Bluetooth a 44.1.
 ### iPhone (`apps/ios`)
 - SwiftUI sobre el mismo núcleo (XCFramework + bindings Swift de UniFFI).
   Se instala solo a mano desde la Mac con Xcode; detalles en [`docs/ios.md`](ios.md).
-- Hecho: biblioteca, Tidal (login, favoritos, búsqueda, streaming),
-  reproductor en segundo plano, mascota con giros, ajustes, EN/ES.
-- Falta para igualar Android: descargas, páginas de Tidal, .m3u, Home, layouts
-  y skins, análisis de audio para la mascota, modo carro.
+- Hecho (dic 2026, sin probar aún en iPhone real): pestañas Inicio, Biblioteca,
+  Buscar, Entrenar y Descargas; Tidal completo con el aviso de uso personal;
+  descargas; reproductor con los 8 diseños, letras y cola; modo ride completo
+  (sin TV); IA con llave propia en el Llavero y control de gasto. Ver `docs/ios.md`.
+- Falta para igualar Android: ride en la TV, playlists de IA, Sound/EQ, DJ,
+  control compartido, análisis de audio para la mascota, crossfade, CarPlay.
 
 ### CLI
 `auth`, `download` (flags de tiddl), `config`, `devices`, `play`, búsqueda.

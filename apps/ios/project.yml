@@ -40,7 +40,8 @@ targets:
         CFBundleLocalizations: [en, es]
         UILaunchScreen: {}
         UIApplicationSupportsIndirectInputEvents: true
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # portrait everywhere; the ride screen also turns (App/Orientation.swift)
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         # keep playing with the screen off
         UIBackgroundModes: [audio]
         # Finder (iPhone → Files → HomeFi) and the Files app can drop music in
@@ -61,6 +62,8 @@ aggregateTargets:
     buildScripts:
       - name: Build HomeFi core (Rust)
         script: |
+          # HOMEFI_SKIP_CORE=YES (an xcodebuild setting) reuses the core already in Core/
+          if [ "$HOMEFI_SKIP_CORE" = "YES" ]; then exit 0; fi
           if [ "$CONFIGURATION" = "Release" ]; then P=release; else P=debug; fi
           # a clean environment: Xcode's SDK variables confuse cargo's C builds
           /usr/bin/env -i HOME="$HOME" PATH="$HOME/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin" \

@@ -60,6 +60,11 @@ pub enum Error {
     #[error("{0}")]
     Export(String),
 
+    /// A Tidal song this app can't play (Tidal won't stream it, or only as Dolby Atmos); the text is
+    /// user-facing. Players skip to the next song instead of stopping.
+    #[error("{0}")]
+    Unplayable(String),
+
     /// An AI provider call failed (bad key, no credit, offline...).
     #[error(transparent)]
     Ai(#[from] crate::ai::AiError),

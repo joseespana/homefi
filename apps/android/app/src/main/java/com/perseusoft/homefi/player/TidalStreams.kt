@@ -7,6 +7,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.ResolvingDataSource
+import com.perseusoft.homefi.core.HomefiException
 import com.perseusoft.homefi.data.userMessage
 import com.perseusoft.homefi.homefi
 import com.perseusoft.homefi.ui.Busy
@@ -36,6 +37,8 @@ class TidalStreams(private val context: Context, private val scope: CoroutineSco
         val id = uri.lastPathSegment ?: return dataSpec
         val path = try {
             Busy.trackBlocking { runBlocking(Dispatchers.IO) { fetch(id) } }
+        } catch (e: HomefiException.Unplayable) {
+            throw UnplayableStream(e.userMessage(), e) // the player skips it (PlaybackService.SkipUnplayable)
         } catch (e: Exception) {
             throw IOException(e.userMessage(), e) // shows in the player as a playback error
         }
@@ -71,3 +74,6 @@ class TidalStreams(private val context: Context, private val scope: CoroutineSco
         private const val AHEAD = 2
     }
 }
+
+/** A Tidal song this app can't play (Tidal won't stream it, or only as Dolby Atmos): skipped, not an error. */
+class UnplayableStream(message: String, cause: Throwable) : IOException(message, cause)

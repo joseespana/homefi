@@ -3,7 +3,7 @@
 //! The engine reports everything through [`Observer`] events so each front
 //! end can render progress its own way.
 
-mod engine;
+pub(crate) mod engine;
 pub mod space;
 
 pub use engine::Downloader;
