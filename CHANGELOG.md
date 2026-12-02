@@ -7,6 +7,9 @@ the core library and the Android app.
 
 ## [Unreleased]
 
+## [1.5.23] - 2026-12-02
+
+
 ### Added
 
 - iPhone, nearly level with Android: ride mode (My rides, building a ride with or without AI, the plan with its
