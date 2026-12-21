@@ -7,6 +7,8 @@ the core library and the Android app.
 
 ## [Unreleased]
 
+## [1.5.24] - 2026-12-21
+
 ### Added
 
 - Go to the artist or the album from the player, on the computer, the phone, the TV and the iPhone: "Go to
