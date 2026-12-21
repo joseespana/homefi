@@ -79,7 +79,15 @@ class Recents(context: Context) {
 }
 
 /** A Tidal stream item from its id and the metadata we know. */
-fun tidalMediaItem(id: String, title: String, artist: String, album: String, artworkUri: String?): MediaItem {
+fun tidalMediaItem(
+    id: String,
+    title: String,
+    artist: String,
+    album: String,
+    artworkUri: String?,
+    artistId: String? = null,
+    albumId: String? = null,
+): MediaItem {
     val uri = Uri.parse("tidal://track/$id")
     return MediaItem.Builder()
         .setMediaId("tidal:$id")
@@ -93,6 +101,7 @@ fun tidalMediaItem(id: String, title: String, artist: String, album: String, art
                 .setArtworkUri(artworkUri?.let(Uri::parse))
                 .setIsPlayable(true)
                 .setIsBrowsable(false)
+                .setExtras(tidalLinkExtras(artistId, albumId))
                 .build(),
         )
         .build()

@@ -1,9 +1,12 @@
 <script lang="ts">
   // What can be done with the track being heard: download it (when it streams
   // from Tidal), like it, add it to a playlist. `compact` = icons only (deck).
+  import { goto } from "../lib/goto.svelte";
+  import type { LinkKind } from "../lib/links";
   import { useSource } from "../lib/source.svelte";
   import { app } from "../lib/state.svelte";
   import Icon from "./Icon.svelte";
+  import Spinner from "./Spinner.svelte";
 
   let { compact = false }: { compact?: boolean } = $props();
   // someone else's room: its songs aren't this computer's to like or download
@@ -16,6 +19,10 @@
   const fav = $derived(!!id && app.isFavorite("track", id));
   const like = $derived(track ? app.songLike({ title: track.title, artist: track.artist, album: track.album || undefined, year: track.year ?? undefined, genre: track.genre || undefined }) : undefined);
   const ring = 2 * Math.PI * 9;
+  const LINKS: { kind: LinkKind; label: string; short: string; icon: "user" | "disc" }[] = [
+    { kind: "artist", label: "Go to artist", short: "Artist", icon: "user" },
+    { kind: "album", label: "Go to album", short: "Album", icon: "disc" },
+  ];
 
   // local files don't know their Tidal id: find it from the ISRC once
   $effect(() => {
@@ -65,6 +72,15 @@
         <Icon name="plus" size={16} />
       </button>
     {/if}
+
+    {#each LINKS as l (l.kind)}
+      {#if goto.can(l.kind)}
+        <button class="act" title={l.label} aria-label={l.label} disabled={goto.busy !== null} aria-busy={goto.busy === l.kind} onclick={() => goto.go(l.kind)}>
+          {#if goto.busy === l.kind}<Spinner size={16} />{:else}<Icon name={l.icon} size={16} />{/if}
+          {#if !compact}{l.short}{/if}
+        </button>
+      {/if}
+    {/each}
 
     {#if like && !compact}
       <button class="act" title="Make an AI playlist like this song" onclick={() => app.playlistLike(like)}>

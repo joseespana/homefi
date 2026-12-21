@@ -45,6 +45,8 @@ const PAGE_RETRY_DELAY: Duration = Duration::from_secs(2);
 pub enum ArtistAlbumsFilter {
     Albums,
     EpsAndSingles,
+    /// "Appears on": compilations and other artists' releases the artist is on.
+    Compilations,
 }
 
 impl ArtistAlbumsFilter {
@@ -52,6 +54,7 @@ impl ArtistAlbumsFilter {
         match self {
             Self::Albums => "ALBUMS",
             Self::EpsAndSingles => "EPSANDSINGLES",
+            Self::Compilations => "COMPILATIONS",
         }
     }
 }

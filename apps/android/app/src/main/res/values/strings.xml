@@ -720,4 +720,19 @@
     <string name="side_player">Player beside the app on wide screens</string>
     <string name="side_player_hint">Automatic on tablets and in landscape: the player sits on the right, sized to the screen, while you browse. Also turned off from the player\'s menu.</string>
     <string name="side_player_short">Player beside the app</string>
+    <string name="player_go_to_artist">Go to artist</string>
+    <string name="player_go_to_album">Go to album</string>
+    <string name="tidal_show_all">Show all (%1$d)</string>
+    <string name="tidal_show_less">Show less</string>
+    <string name="settings_artist_page">Artist pages</string>
+    <string name="settings_artist_top_songs">Top songs shown</string>
+    <string name="settings_artist_top_all">All</string>
+    <string name="settings_artist_album_order">Album order</string>
+    <string name="album_order_newest">Newest first</string>
+    <string name="album_order_oldest">Oldest first</string>
+    <string name="album_order_tidal">As Tidal lists them</string>
+    <string name="settings_player_links">Artist and album names open their pages</string>
+    <string name="settings_library_artist_by_album">Artist view grouped by album</string>
+    <string name="player_links_offline">You need a connection to open this on TIDAL</string>
+    <string name="tidal_appears_on">Appears on</string>
 </resources>

@@ -40,7 +40,7 @@ struct Web2000Layout: View {
                             SquareCover(item: item, radius: 4).frame(maxHeight: .infinity)
                             Spacer().frame(height: 4)
                             Text(item?.title ?? "").font(.system(size: 17, weight: .bold)).foregroundStyle(Color(playerHex: 0x222222)).lineLimit(1)
-                            Text(item?.artist ?? "").font(.system(size: 13)).foregroundStyle(Color(playerHex: 0x555555)).lineLimit(1)
+                            PlayerNames(artist: item?.artist ?? "").font(.system(size: 13)).foregroundStyle(Color(playerHex: 0x555555))
                             if let q = item?.quality, !q.isEmpty {
                                 Text(q).font(.system(size: 12, weight: .bold)).foregroundStyle(Web.darkGreen)
                             }

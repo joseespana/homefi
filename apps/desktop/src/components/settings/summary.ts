@@ -19,7 +19,7 @@ export function summaryOf(id: PageId, s: Settings): string {
       return `${theme} · ${PROGRESS_STYLES.find((p) => p.id === (s.progress_style ?? "wavy"))?.label} bar${motion}`;
     }
     case "room":
-      return `${LAYOUTS.find((l) => l.id === layoutOf(s.room.layout))?.label ?? ""}${s.room.layout_everywhere === false ? " · room only" : " · everywhere"}${s.room.player_buttons === "bottom" ? " · buttons in the player bar" : ""}`;
+      return `${LAYOUTS.find((l) => l.id === layoutOf(s.room.layout))?.label ?? ""}${s.room.layout_everywhere === false ? " · room only" : " · everywhere"}${s.room.player_buttons === "bottom" ? " · buttons in the player bar" : ""}${s.player_links === false ? " · names don't open pages" : ""}`;
     case "lyrics":
       return `${s.room.lyrics_mode === "karaoke" ? "Karaoke" : "Normal"} · ${SIZE_LABELS[s.room.lyrics_size] ?? "Medium"} text${s.room.lyrics_offset_ms ? ` · ${offsetLabel(s.room.lyrics_offset_ms)}` : ""}`;
     case "mascot":
@@ -58,9 +58,9 @@ export function summaryOf(id: PageId, s: Settings): string {
       return `${formatLabel(d.format)} · ${d.mode === "secure" ? "secure" : "fast"} reading${d.watch ? "" : " · not watching"}`;
     }
     case "library":
-      return s.library_dirs.length === 1 ? "1 folder" : `${s.library_dirs.length} folders`;
+      return `${s.library_dirs.length === 1 ? "1 folder" : `${s.library_dirs.length} folders`}${s.library_artist_by_album === false ? " · artists as one list" : ""}`;
     case "tidal":
-      return `${app.account ? "Connected" : "Not connected"}${s.lazy_lists === false ? " · whole lists" : ""}${s.album_versions?.group === false ? " · every release" : ""}`;
+      return `${app.account ? "Connected" : "Not connected"}${s.lazy_lists === false ? " · whole lists" : ""}${s.album_versions?.group === false ? " · every release" : ""}${s.artist_page && s.artist_page.album_order !== "newest_first" ? ` · albums ${s.artist_page.album_order === "oldest_first" ? "oldest first" : "as Tidal lists them"}` : ""}`;
     case "about": {
       const u = updates.view;
       const out = u?.version && ["available", "downloading", "ready"].includes(u.status) ? ` · ${u.version} available` : "";

@@ -88,6 +88,9 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapHoriz
 import com.perseusoft.homefi.ui.SelectChip
 import com.perseusoft.homefi.core.AlbumEditionPref
+import com.perseusoft.homefi.core.ArtistAlbumOrder
+import com.perseusoft.homefi.data.ARTIST_TOP_SONGS_ALL
+import com.perseusoft.homefi.data.ARTIST_TOP_SONGS_CHOICES
 import com.perseusoft.homefi.core.AlbumExplicitPref
 import com.perseusoft.homefi.core.AlbumSpatialPref
 import androidx.compose.material3.HorizontalDivider
@@ -320,14 +323,15 @@ private enum class SettingsPage(val title: Int, val icon: ImageVector, val secti
         R.string.settings_storage,
         Icons.Rounded.Folder,
         SettingsSection.CONNECTIONS,
-        listOf(R.string.settings_folder_change, R.string.settings_folder_default, R.string.settings_storage_grant),
+        listOf(R.string.settings_folder_change, R.string.settings_folder_default, R.string.settings_storage_grant, R.string.settings_library_artist_by_album),
     ),
     ACCOUNT(
         R.string.settings_account,
         Icons.Rounded.AccountCircle,
         SettingsSection.CONNECTIONS,
         listOf(
-            R.string.settings_logout, R.string.login_connect, R.string.settings_lazy_lists, R.string.settings_album_versions,
+            R.string.settings_logout, R.string.login_connect, R.string.settings_lazy_lists, R.string.settings_artist_page,
+            R.string.settings_artist_top_songs, R.string.settings_artist_album_order, R.string.settings_album_versions,
             R.string.settings_album_group, R.string.settings_album_explicit, R.string.settings_album_spatial, R.string.settings_album_edition,
             R.string.settings_album_keywords, R.string.api_cache_title, R.string.api_cache_size, R.string.api_cache_clear_title,
             R.string.api_cache_keywords, R.string.stream_cache_title, R.string.stream_cache_clear_title, R.string.stream_cache_keywords,
@@ -752,6 +756,28 @@ private fun AccountSettings(loggedIn: Boolean, onLogin: () -> Unit, onLoggedOut:
         ) { v -> app.settings.update { it.copy(lazyLists = v) } }
     }
 
+    SettingsGroup(title = stringResource(R.string.settings_artist_page)) {
+        SegmentedRow(
+            stringResource(R.string.settings_artist_top_songs), ARTIST_TOP_SONGS_CHOICES, settings.artistTopSongs,
+            label = { if (it == ARTIST_TOP_SONGS_ALL) stringResource(R.string.settings_artist_top_all) else it.toString() },
+            onSelect = { v -> app.settings.update { it.copy(artistTopSongs = v) } },
+        )
+        RowDivider()
+        SegmentedRow(
+            stringResource(R.string.settings_artist_album_order), ArtistAlbumOrder.entries, settings.artistAlbumOrder,
+            label = {
+                stringResource(
+                    when (it) {
+                        ArtistAlbumOrder.NEWEST_FIRST -> R.string.album_order_newest
+                        ArtistAlbumOrder.OLDEST_FIRST -> R.string.album_order_oldest
+                        ArtistAlbumOrder.TIDAL -> R.string.album_order_tidal
+                    },
+                )
+            },
+            onSelect = { v -> app.settings.update { it.copy(artistAlbumOrder = v) } },
+        )
+    }
+
     ApiCacheSettings()
     StreamCacheSettings()
 
@@ -889,6 +915,11 @@ private fun StorageSettings(shared: Boolean, dir: String, onLegacyPermission: ()
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             ) { Text(stringResource(R.string.settings_storage_grant)) }
         }
+    }
+    SettingsGroup {
+        SwitchRow(
+            stringResource(R.string.settings_library_artist_by_album), settings.libraryArtistByAlbum,
+        ) { v -> app.settings.update { it.copy(libraryArtistByAlbum = v) } }
     }
 }
 
@@ -1360,6 +1391,9 @@ private fun LyricsSettings() {
             stringResource(R.string.lyrics_mascot), settings.lyricsMascot,
             hint = stringResource(R.string.lyrics_mascot_hint),
         ) { v -> app.settings.update { it.copy(lyricsMascot = v) } }
+    }
+    SettingsGroup {
+        SwitchRow(stringResource(R.string.settings_player_links), settings.playerLinks) { v -> app.settings.update { it.copy(playerLinks = v) } }
     }
     SettingsGroup {
         SwitchRow(

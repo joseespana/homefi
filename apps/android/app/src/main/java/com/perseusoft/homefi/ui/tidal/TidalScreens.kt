@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -310,14 +312,42 @@ fun SectionTitle(text: String) {
     )
 }
 
-/** Albums / EPs as a horizontal shelf of covers. */
-fun LazyListScope.shelf(title: Int, hits: List<SearchHit>, ctx: RowContext) {
+private val GridCardMin = 150.dp
+private val GridGap = 12.dp
+private val GridMargin = 16.dp
+
+/**
+ * Albums as a grid of covers with their year: rows of cards inside the list (a lazy grid can't nest in a
+ * lazy column). The column count follows the width the page has.
+ */
+fun LazyListScope.albumGrid(title: Int, hits: List<SearchHit>, ctx: RowContext) {
     if (hits.isEmpty()) return
-    item(key = "shelf-$title") {
-        Column(itemMotion(1)) {
-            SectionTitle(stringResource(title))
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(hits, key = { it.id }) { hit -> ShelfCard(hit, ctx, itemMotion()) }
+    item(key = "grid-title-$title") { Box(itemMotion(0)) { SectionTitle(stringResource(title)) } }
+    item(key = "grid-$title") {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = ((maxWidth - GridMargin * 2 + GridGap) / (GridCardMin + GridGap)).toInt().coerceAtLeast(2)
+            val card = (maxWidth - GridMargin * 2 - GridGap * (columns - 1)) / columns
+            Column(Modifier.padding(horizontal = GridMargin), verticalArrangement = Arrangement.spacedBy(GridGap)) {
+                hits.chunked(columns).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(GridGap)) {
+                        row.forEach { hit -> androidx.compose.runtime.key(hit.id) { ShelfCard(hit, ctx, size = card, subtitle = hit.year?.toString() ?: hit.subtitle) } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** An artist's top songs: the first [shown] rows (they all play as one list) and a toggle for the rest. */
+fun LazyListScope.topSongs(hits: List<SearchHit>, shown: Int, expanded: Boolean, ctx: RowContext, onToggle: () -> Unit) {
+    if (hits.isEmpty()) return
+    val count = if (expanded) hits.size else minOf(shown, hits.size)
+    item(key = "header-top") { Box(itemMotion(0)) { SectionTitle(stringResource(R.string.tidal_top_tracks)) } }
+    items(count, key = { "top-$it-${hits[it].id}" }) { i -> TidalRow(hits[i], hits, i, ctx, itemMotion(i + 1)) }
+    if (hits.size > shown) {
+        item(key = "top-toggle") {
+            TextButton(onClick = onToggle, modifier = Modifier.padding(horizontal = 8.dp)) {
+                Text(stringResource(if (expanded) R.string.tidal_show_less else R.string.tidal_show_all, hits.size))
             }
         }
     }
@@ -329,19 +359,25 @@ fun LazyListScope.shelf(title: Int, hits: List<SearchHit>, ctx: RowContext) {
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ShelfCard(hit: SearchHit, ctx: RowContext, modifier: Modifier = Modifier) {
+private fun ShelfCard(
+    hit: SearchHit,
+    ctx: RowContext,
+    modifier: Modifier = Modifier,
+    size: Dp = 140.dp,
+    subtitle: String = hit.subtitle,
+) {
     var picker by remember { mutableStateOf(false) }
     val hasVersions = hit.versions.size > 1
     val haptics = haptics()
     if (picker) AlbumVersionsSheet(hit.title, hit.versions, null, { picker = false }, ctx.onVersion)
     Column(
-        modifier.width(140.dp).combinedClickable(
+        modifier.width(size).combinedClickable(
             onClick = { ctx.onOpen(hit) },
             onLongClick = if (hasVersions) ({ haptics.longPress(); picker = true }) else null,
         ),
     ) {
         Box {
-            CoverArt(hit.coverUrl, 140.dp, icon = hit.kind.icon(), radius = 10.dp)
+            CoverArt(hit.coverUrl, size, icon = hit.kind.icon(), radius = 10.dp)
             if (hasVersions) VersionsChip(hit.versions.size, { picker = true }, Modifier.align(Alignment.BottomStart).padding(6.dp))
         }
         Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(top = 6.dp)) {
@@ -351,7 +387,7 @@ private fun ShelfCard(hit: SearchHit, ctx: RowContext, modifier: Modifier = Modi
                 QualityBadge("E", Modifier.padding(top = 2.dp))
             }
         }
-        Text(hit.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -505,6 +541,8 @@ fun TidalRoutePage(route: TidalRoute, vm: TidalViewModel) {
     val sound = LocalContext.current.homefi.sound
     val load = pages[route]
     val key = ListKey.Page(route)
+    val topShown = LocalContext.current.homefi.settings.settings.collectAsStateWithLifecycle().value.artistTopSongs
+    var topExpanded by rememberSaveable(route.toString()) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         when (route) {
             is TidalRoute.Artist -> Loaded(load?.artist(), { vm.load(route) }, { SkeletonDetail(round = true) }) { artist ->
@@ -520,9 +558,10 @@ fun TidalRoutePage(route: TidalRoute, vm: TidalViewModel) {
                             onDownload = null,
                         )
                     }
-                    tidalSection(R.string.tidal_top_tracks, artist.topTracks, ctx, "top")
-                    shelf(R.string.search_albums, artist.albums, ctx)
-                    shelf(R.string.tidal_eps_singles, artist.epsAndSingles, ctx)
+                    topSongs(artist.topTracks, topShown, topExpanded, ctx) { topExpanded = !topExpanded }
+                    albumGrid(R.string.search_albums, artist.albums, ctx)
+                    albumGrid(R.string.tidal_eps_singles, artist.epsAndSingles, ctx)
+                    albumGrid(R.string.tidal_appears_on, artist.compilations, ctx)
                     item(key = "end") { Spacer(Modifier.size(16.dp)) }
                 }
                 }

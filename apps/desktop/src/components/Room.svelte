@@ -3,6 +3,7 @@
   import LyricsView from "./LyricsView.svelte";
   import { lyrics } from "../lib/lyrics.svelte";
   import { api } from "../lib/api";
+  import { goto } from "../lib/goto.svelte";
   import { app, groupAlbums } from "../lib/state.svelte";
   import RoomMenu from "./RoomMenu.svelte";
   import { visual } from "../lib/visual.svelte";
@@ -88,12 +89,19 @@
       <div class="titles" in:swap={{ x: 24, delay: 60 }}>
       <h1 class="title">{track.title}</h1>
       <div class="sub">
-        {#if src.remote}
-          <span class="link">{track.artist || "Unknown artist"}</span>
+        {#if !src.remote && goto.namesOpen && goto.can("artist")}
+          <button class="link" onclick={() => goto.go("artist")} disabled={goto.busy !== null}>{track.artist || "Unknown artist"}</button>
         {:else}
-          <button class="link" onclick={() => (app.view = { name: "artist", name_: track.albumArtist || track.artist })}>{track.artist || "Unknown artist"}</button>
+          <span class="link">{track.artist || "Unknown artist"}</span>
         {/if}
-        {#if track.album}<span>·</span><span>{track.album}</span>{/if}
+        {#if track.album}
+          <span>·</span>
+          {#if !src.remote && goto.namesOpen && goto.can("album")}
+            <button class="link" onclick={() => goto.go("album")} disabled={goto.busy !== null}>{track.album}</button>
+          {:else}
+            <span>{track.album}</span>
+          {/if}
+        {/if}
         {#if track.year}<span>·</span><span>{track.year}</span>{/if}
       </div>
       </div>

@@ -16,7 +16,12 @@
   function run(next: boolean) {
     const m = menu;
     close();
-    m.run(next);
+    m.run?.(next);
+  }
+
+  function go(open: () => void) {
+    close();
+    open();
   }
 
   // reads the seed before closing: closing drops the menu
@@ -32,8 +37,18 @@
 <button class="scrim" aria-label="Close" onclick={close} oncontextmenu={(e) => (e.preventDefault(), close())}></button>
 <div class="menu" style:left="{left}px" style:top="{top}px" role="menu" transition:pop>
   <div class="head ellipsis">{menu.label}</div>
-  <button class="row" onclick={() => run(true)} role="menuitem"><Icon name="next" size={16} /> Play next</button>
-  <button class="row" onclick={() => run(false)} role="menuitem"><Icon name="queue" size={16} /> Add to queue</button>
+  {#if menu.run}
+    <button class="row" onclick={() => run(true)} role="menuitem"><Icon name="next" size={16} /> Play next</button>
+    <button class="row" onclick={() => run(false)} role="menuitem"><Icon name="queue" size={16} /> Add to queue</button>
+  {/if}
+  {#if menu.go?.artist}
+    {@const open = menu.go.artist}
+    <button class="row" onclick={() => go(open)} role="menuitem"><Icon name="user" size={16} /> Go to artist</button>
+  {/if}
+  {#if menu.go?.album}
+    {@const open = menu.go.album}
+    <button class="row" onclick={() => go(open)} role="menuitem"><Icon name="disc" size={16} /> Go to album</button>
+  {/if}
   {#if menu.like}
     <button class="row" onclick={like} role="menuitem"><Icon name="ai" size={16} /> Playlist like this</button>
   {/if}

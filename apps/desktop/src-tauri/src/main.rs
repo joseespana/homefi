@@ -73,6 +73,7 @@ fn main() {
         commands::tidal_detail,
         commands::tidal_detail_page,
         commands::tidal_album_versions,
+        commands::tidal_track_links,
         commands::tidal_library_stream,
         commands::tidal_detail_stream,
         commands::tidal_cancel,

@@ -162,10 +162,11 @@ final class TidalBrowser {
         pages[route] = .loading
         let mine = epoch
         let lazy = prefs.lazyLists
+        let order = prefs.artistAlbumOrder
         let result: Result<PageContent, Error> = await Self.off {
             switch route {
             case .artist(let id):
-                return .artist(try await engine.artistPage(id: id))
+                return .artist(try await engine.artistPage(id: id, order: order))
             case .album(let id):
                 let page = try await (lazy ? engine.albumPageFirst(id: id) : engine.albumPage(id: id))
                 return .album(TrackListPage(info: page, tracks: PagedHits(items: page.tracks, total: Int(page.numberOfTracks), next: page.tracksNextOffset)))
@@ -343,6 +344,21 @@ final class TidalBrowser {
                 await self.load(route, force: true)
             }
             if hadAlbums { await self.loadCollection(.albums, force: true) }
+        }
+    }
+
+    /// The album order changed: artist pages on the stack load again (the core sorts), the rest are dropped.
+    func artistOrderChanged() {
+        let shown = Set(path)
+        pages = pages.filter { route, _ in
+            if case .artist = route { return shown.contains(route) }
+            return true
+        }
+        Task { [weak self] in
+            for route in shown {
+                guard case .artist = route else { continue }
+                await self?.load(route, force: true)
+            }
         }
     }
 

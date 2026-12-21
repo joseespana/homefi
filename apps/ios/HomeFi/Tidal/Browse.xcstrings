@@ -111,6 +111,16 @@
         }
       }
     },
+    "Album order": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orden de los álbumes"
+          }
+        }
+      }
+    },
     "Album versions": {
       "localizations": {
         "es": {
@@ -131,6 +141,36 @@
         }
       }
     },
+    "Albums, EPs and singles show in a grid with their year. “Show all” lists every popular song.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los álbumes, EPs y sencillos se ven en cuadrícula con su año. «Ver todas» muestra todas las canciones populares."
+          }
+        }
+      }
+    },
+    "All": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todas"
+          }
+        }
+      }
+    },
+    "Appears on": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aparece en"
+          }
+        }
+      }
+    },
     "Approve HomeFi on tidal.com with this code:": {
       "localizations": {
         "es": {
@@ -141,12 +181,52 @@
         }
       }
     },
+    "Artist and album names open their pages": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El nombre del artista y del álbum abren su página"
+          }
+        }
+      }
+    },
+    "Artist pages": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Páginas de artista"
+          }
+        }
+      }
+    },
+    "Artist view grouped by album": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista de artista agrupada por álbum"
+          }
+        }
+      }
+    },
     "Artists": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Artistas"
+          }
+        }
+      }
+    },
+    "As Tidal lists them": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Como los lista Tidal"
           }
         }
       }
@@ -451,6 +531,16 @@
         }
       }
     },
+    "Newest first": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más nuevos primero"
+          }
+        }
+      }
+    },
     "No playlists found. HomeFi reads the playlist files in your music folders.": {
       "localizations": {
         "es": {
@@ -477,6 +567,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aún no hay nada aquí."
+          }
+        }
+      }
+    },
+    "Oldest first": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más antiguos primero"
           }
         }
       }
@@ -601,6 +701,16 @@
         }
       }
     },
+    "Player and library": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproductor y biblioteca"
+          }
+        }
+      }
+    },
     "Playlist deleted": {
       "localizations": {
         "es": {
@@ -711,6 +821,26 @@
         }
       }
     },
+    "Show all (%lld)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver todas (%lld)"
+          }
+        }
+      }
+    },
+    "Show less": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver menos"
+          }
+        }
+      }
+    },
     "Shuffle": {
       "localizations": {
         "es": {
@@ -811,6 +941,16 @@
         }
       }
     },
+    "The player’s menu always has “Go to artist” and “Go to album”. A Tidal song opens its Tidal page; a song on this iPhone opens it in your library.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El menú del reproductor siempre tiene «Ir al artista» e «Ir al álbum». Una canción de Tidal abre su página en Tidal; una canción de este iPhone la abre en tu biblioteca."
+          }
+        }
+      }
+    },
     "Tidal link detected": {
       "localizations": {
         "es": {
@@ -857,6 +997,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Canciones populares"
+          }
+        }
+      }
+    },
+    "Top songs shown": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Canciones populares visibles"
           }
         }
       }

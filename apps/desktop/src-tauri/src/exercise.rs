@@ -770,6 +770,8 @@ fn stream_item(e: &PlaylistEntry, source: &homefi_core::dsp::SourceContext) -> O
         cover_url: e.cover_url.clone(),
         duration_ms: Some(e.duration_ms).filter(|ms| *ms > 0),
         explicit: e.explicit,
+        artist_id: None,
+        album_id: None,
         source: Some(source.clone()),
     })
 }

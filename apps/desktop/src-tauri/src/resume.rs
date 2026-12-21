@@ -77,6 +77,8 @@ fn item_of(entry: &ResumeEntry) -> StreamItem {
         cover_url: entry.cover_url.clone(),
         duration_ms: entry.duration_ms,
         explicit: false,
+        artist_id: None,
+        album_id: None,
         source: None,
     }
 }

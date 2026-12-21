@@ -55,13 +55,43 @@ fun fileMediaItem(path: String): MediaItem {
  * A Tidal track: `tidal://track/<id>`. The service resolves it to a file in the
  * stream cache just before it plays (see [TidalStreams]).
  */
-fun SearchHit.toTidalMediaItem(): MediaItem = tidalMediaItem(id, title, artist, album, coverUrl)
+fun SearchHit.toTidalMediaItem(): MediaItem = tidalMediaItem(id, title, artist, album, coverUrl, artistId, albumId)
 
 /** The Tidal track id of a `tidal:<id>` media id. */
 fun tidalId(mediaId: String): String? = mediaId.removePrefix("tidal:").takeIf { mediaId.startsWith("tidal:") }
 
 /** `true` when a media id is a local file path (library item). */
 fun isFilePath(mediaId: String): Boolean = mediaId.startsWith("/")
+
+private const val EXTRA_TIDAL_ARTIST_ID = "homefi.tidal.artist_id"
+private const val EXTRA_TIDAL_ALBUM_ID = "homefi.tidal.album_id"
+
+/** What goes into the extras for a Tidal track's ids (only the ones known). */
+internal fun tidalLinkEntries(artistId: String?, albumId: String?): Map<String, String> =
+    buildMap {
+        artistId?.let { put(EXTRA_TIDAL_ARTIST_ID, it) }
+        albumId?.let { put(EXTRA_TIDAL_ALBUM_ID, it) }
+    }
+
+/** One id read back from extras ([read] looks a key up); blank counts as missing. */
+internal fun tidalLinkId(key: String, read: (String) -> String?): String? = read(key)?.takeIf { it.isNotBlank() }
+
+internal const val TIDAL_ARTIST_ID_KEY = EXTRA_TIDAL_ARTIST_ID
+internal const val TIDAL_ALBUM_ID_KEY = EXTRA_TIDAL_ALBUM_ID
+
+/** The extras that carry a Tidal track's artist and album ids (null when neither is known). */
+fun tidalLinkExtras(artistId: String?, albumId: String?): android.os.Bundle? {
+    val entries = tidalLinkEntries(artistId, albumId).takeIf { it.isNotEmpty() } ?: return null
+    return android.os.Bundle().apply { entries.forEach { (key, id) -> putString(key, id) } }
+}
+
+/** The Tidal artist id this item was queued with, if known. */
+val MediaItem.tidalArtistId: String?
+    get() = tidalLinkId(EXTRA_TIDAL_ARTIST_ID) { mediaMetadata.extras?.getString(it) }
+
+/** The Tidal album id this item was queued with, if known. */
+val MediaItem.tidalAlbumId: String?
+    get() = tidalLinkId(EXTRA_TIDAL_ALBUM_ID) { mediaMetadata.extras?.getString(it) }
 
 private const val EXTRA_QUEUE_ID = "homefi.share.queue_id"
 private const val EXTRA_DURATION = "homefi.share.duration_ms"

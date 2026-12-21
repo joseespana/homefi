@@ -105,7 +105,11 @@ fun TvTidalPages(vm: TidalViewModel, entryKey: Int, root: @Composable (restoreKe
     var restoreKey by remember { mutableStateOf<Any?>(null) }
     var restoreNonce by remember { mutableIntStateOf(0) }
     // what is opened from this screen starts a fresh stack (an older visit's pages are gone)
-    LaunchedEffect(Unit) { while (vm.stack.value.isNotEmpty()) vm.pop() }
+    LaunchedEffect(Unit) {
+        while (vm.stack.value.isNotEmpty()) vm.pop()
+        // the player's Artist / Album pills ask for one page to be open on arrival
+        TvLinkHandoff.takeTidal()?.let(vm::push)
+    }
     BackHandler(enabled = stack.isNotEmpty()) {
         restoreKey = stack.lastOrNull().let { r ->
             when (r) {
@@ -255,11 +259,11 @@ private fun TidalCoverGrid(
 
 /** A cover card of an album, artist or playlist result: open on OK, the menu on a long OK. */
 @Composable
-fun TvHitCard(hit: SearchHit, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, onClick: () -> Unit, onLongClick: () -> Unit) {
+fun TvHitCard(hit: SearchHit, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, onClick: () -> Unit, onLongClick: () -> Unit, subtitle: String? = null) {
     TvCoverCard(
         cover = hit.coverUrl,
         title = hit.title,
-        subtitle = hit.subtitle.ifBlank { hit.artist },
+        subtitle = subtitle ?: hit.subtitle.ifBlank { hit.artist },
         icon = hit.kind.icon(),
         round = hit.kind == ItemKind.ARTIST,
         size = size,
@@ -435,6 +439,11 @@ fun TvTidalRoutePage(route: TidalRoute, vm: TidalViewModel, entryKey: Int) {
             is TidalRoute.Artist -> {
                 val artist = (load.artist() as Load.Ready).value
                 val source = Sources.artist(artist.id, artist.name)
+                val settings by app.settings.settings.collectAsStateWithLifecycle()
+                var showAll by rememberSaveable(artist.id) { mutableStateOf(false) }
+                val topLimit = settings.artistTopSongs
+                val collapsible = artist.topTracks.size > topLimit
+                val topShown = if (showAll || !collapsible) artist.topTracks else artist.topTracks.take(topLimit)
                 TvDetailPage(
                     title = artist.name,
                     subtitle = stringResource(R.string.tidal_top_tracks),
@@ -450,9 +459,20 @@ fun TvTidalRoutePage(route: TidalRoute, vm: TidalViewModel, entryKey: Int) {
                         contentPadding = PaddingValues(start = 6.dp, end = 24.dp, top = 12.dp, bottom = 28.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        hitRows(vm, ctx, artist.topTracks, ListKey.Page(route), "top", null, 0, edge = false, firstEntry = rowsEntry, leftTo = first)
-                        shelf(vm, R.string.search_albums, artist.albums)
-                        shelf(vm, R.string.tidal_eps_singles, artist.epsAndSingles)
+                        hitRows(vm, ctx, topShown, ListKey.Page(route), "top", null, 0, edge = false, firstEntry = rowsEntry, leftTo = first)
+                        if (collapsible) {
+                            item(key = "top-toggle") {
+                                TvPill(
+                                    stringResource(if (showAll) R.string.tidal_show_less else R.string.tidal_show_all, artist.topTracks.size),
+                                    { showAll = !showAll },
+                                    Modifier.tvLeftTo(first).padding(top = 4.dp),
+                                    height = 34.dp,
+                                )
+                            }
+                        }
+                        shelf(vm, R.string.search_albums, artist.albums, first)
+                        shelf(vm, R.string.tidal_eps_singles, artist.epsAndSingles, first)
+                        shelf(vm, R.string.tidal_appears_on, artist.compilations, first, showArtist = true)
                     }
                 }
                 if (queueMenu) TvActionMenu(artist.name, null, queueActions { next -> app.player.queueTidal(artist.topTracks, next) }) { queueMenu = false }
@@ -494,16 +514,25 @@ private fun PageRows(vm: TidalViewModel, ctx: RowContext, tracks: PagedHits, key
     }
 }
 
-/** A titled row of cover cards (an artist's albums, EPs). */
-private fun LazyListScope.shelf(vm: TidalViewModel, title: Int, hits: List<SearchHit>) {
+/**
+ * A titled row of cover cards (an artist's albums, EPs, compilations) in the order the engine sent, each with its
+ * release year; an empty list draws nothing. LEFT from the first card goes back to the page's pills ([leftTo]).
+ */
+private fun LazyListScope.shelf(vm: TidalViewModel, title: Int, hits: List<SearchHit>, leftTo: androidx.compose.ui.focus.FocusRequester, showArtist: Boolean = false) {
     if (hits.isEmpty()) return
     item(key = "shelf-$title") {
         var menu by remember { mutableStateOf<SearchHit?>(null) }
         Column(Modifier.padding(top = 10.dp)) {
             Text(stringResource(title), style = TvType.section, color = LocalTvLook.current.ink, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
             LazyRow(contentPadding = PaddingValues(start = 6.dp, end = 18.dp, top = 12.dp, bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(TvDimens.gap)) {
-                itemsIndexed(hits, key = { i, h -> "$i-${h.id}" }) { _, hit ->
-                    TvHitCard(hit, SMALL_CARD, onClick = { vm.open(hit) }, onLongClick = { menu = hit })
+                itemsIndexed(hits, key = { i, h -> "$i-${h.id}" }) { i, hit ->
+                    val subtitle = listOfNotNull(hit.year?.toString(), hit.artist.takeIf { showArtist && it.isNotBlank() }).joinToString(" · ")
+                    TvHitCard(
+                        hit, SMALL_CARD,
+                        if (i == 0) Modifier.tvLeftTo(leftTo) else Modifier,
+                        onClick = { vm.open(hit) }, onLongClick = { menu = hit },
+                        subtitle = subtitle.ifBlank { null },
+                    )
                 }
             }
         }

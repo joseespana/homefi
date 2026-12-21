@@ -114,7 +114,7 @@ private val COVER_SIZE = 300.dp
  * Keys: [playerKeyAction]. BACK hides the controls first, then closes.
  */
 @Composable
-fun TvNowPlaying(onClose: () -> Unit, onSound: () -> Unit = {}) {
+fun TvNowPlaying(onClose: () -> Unit, onSound: () -> Unit = {}, onOpenSection: (TvSection) -> Unit = {}) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val app = context.homefi
@@ -288,7 +288,7 @@ fun TvNowPlaying(onClose: () -> Unit, onSound: () -> Unit = {}) {
                         modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.height(14.dp))
-                    Controls(state, controlsVisible, playButton, onSound)
+                    Controls(state, controlsVisible, playButton, onSound, onOpenSection)
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -497,7 +497,7 @@ private fun QueueRow(entry: QueueEntry, current: Boolean, playing: Boolean, onCl
 // ------------------------------------------------------------------ controls
 
 @Composable
-private fun Controls(state: PlayerUiState, visible: Boolean, playButton: FocusRequester, onSound: () -> Unit) {
+private fun Controls(state: PlayerUiState, visible: Boolean, playButton: FocusRequester, onSound: () -> Unit, onOpenSection: (TvSection) -> Unit) {
     val app = LocalContext.current.homefi
     val player = app.player
     val look = LocalTvLook.current
@@ -549,6 +549,7 @@ private fun Controls(state: PlayerUiState, visible: Boolean, playButton: FocusRe
                     description = stringResource(R.string.tv_np_heart),
                 )
                 TvPill("", onSound, icon = Icons.Rounded.Tune, height = 40.dp, modifier = Modifier.width(52.dp), description = stringResource(R.string.sound_menu_item))
+                state.current?.let { TvLinkPills(it, onOpenSection) }
             }
         }
     }

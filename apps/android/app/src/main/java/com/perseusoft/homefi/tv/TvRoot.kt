@@ -268,6 +268,11 @@ fun TvRoot(idle: TvIdle, train: TvTrainController, openPlayer: Flow<Unit>, openS
                         playerOpen = false
                         entryKey++
                     },
+                    onOpenSection = { target ->
+                        playerOpen = false
+                        section = target
+                        entryKey++
+                    },
                     onSound = {
                         playerOpen = false
                         section = TvSection.SOUND

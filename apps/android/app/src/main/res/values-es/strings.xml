@@ -720,4 +720,19 @@
     <string name="side_player">Reproductor al lado en pantallas anchas</string>
     <string name="side_player_hint">Automático en tablets y en horizontal: el reproductor queda a la derecha, a la medida de la pantalla, mientras navegas. También se quita desde el menú del reproductor.</string>
     <string name="side_player_short">Reproductor al lado</string>
+    <string name="player_go_to_artist">Ir al artista</string>
+    <string name="player_go_to_album">Ir al álbum</string>
+    <string name="tidal_show_all">Ver todas (%1$d)</string>
+    <string name="tidal_show_less">Ver menos</string>
+    <string name="settings_artist_page">Páginas de artista</string>
+    <string name="settings_artist_top_songs">Canciones populares visibles</string>
+    <string name="settings_artist_top_all">Todas</string>
+    <string name="settings_artist_album_order">Orden de los álbumes</string>
+    <string name="album_order_newest">Más nuevos primero</string>
+    <string name="album_order_oldest">Más antiguos primero</string>
+    <string name="album_order_tidal">Como los lista Tidal</string>
+    <string name="settings_player_links">El nombre del artista y del álbum abren su página</string>
+    <string name="settings_library_artist_by_album">Vista de artista agrupada por álbum</string>
+    <string name="player_links_offline">Necesitas conexión para abrirlo en TIDAL</string>
+    <string name="tidal_appears_on">Aparece en</string>
 </resources>

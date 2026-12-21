@@ -28,8 +28,8 @@ struct AluminumLayout: View {
             // the pale LCD
             VStack(spacing: 0) {
                 Text(item?.title ?? "").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color(playerHex: 0x1E1E1E)).lineLimit(1)
-                Text([item?.artist ?? "", item?.album ?? ""].filter { !$0.isEmpty }.joined(separator: " — "))
-                    .font(.system(size: 12)).foregroundStyle(Color(playerHex: 0x4A4A4A)).lineLimit(1)
+                PlayerNames(artist: item?.artist ?? "", album: item?.album ?? "", separator: " — ")
+                    .font(.system(size: 12)).foregroundStyle(Color(playerHex: 0x4A4A4A))
                 Spacer().frame(height: 6)
                 HStack(spacing: 6) {
                     Text(PlayerClock.text(player.positionMs)).font(.system(size: 10)).foregroundStyle(Color(playerHex: 0x3A3A3A))

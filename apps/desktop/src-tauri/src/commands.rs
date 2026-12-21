@@ -562,7 +562,17 @@ pub struct TidalDetail {
     description: Option<String>,
     /// The first page (`lazy`) or every track.
     tracks: Vec<Hit>,
+    /// Albums (artist pages: without EPs and singles).
     albums: Vec<Hit>,
+    /// Artist pages: most popular first, up to 20.
+    #[serde(default)]
+    top_tracks: Vec<Hit>,
+    /// Artist pages: EPs and singles.
+    #[serde(default)]
+    eps_and_singles: Vec<Hit>,
+    /// Artist pages: "Appears on", compilations and other artists' releases.
+    #[serde(default)]
+    compilations: Vec<Hit>,
     /// Tracks in the whole list (Tidal's count; may include videos, which are left out).
     total: i64,
     /// Length of the whole list, when Tidal says it.
@@ -628,6 +638,9 @@ pub async fn tidal_detail(
                 next_offset: page.next_offset,
                 tracks: page.items,
                 albums: vec![],
+                top_tracks: vec![],
+                eps_and_singles: vec![],
+                compilations: vec![],
             }
         }
         "playlist" => {
@@ -644,6 +657,9 @@ pub async fn tidal_detail(
                 next_offset: page.next_offset,
                 tracks: page.items,
                 albums: vec![],
+                top_tracks: vec![],
+                eps_and_singles: vec![],
+                compilations: vec![],
             }
         }
         "mix" => {
@@ -659,26 +675,30 @@ pub async fn tidal_detail(
                 next_offset: page.next_offset,
                 tracks: page.items,
                 albums: vec![],
+                top_tracks: vec![],
+                eps_and_singles: vec![],
+                compilations: vec![],
             }
         }
         "artist" => {
-            // the discography is a grid of covers: always whole
-            use homefi_core::api::ArtistAlbumsFilter as Filter;
-            // the artist, the albums and the singles at the same time
-            let (artist, full, singles) = tokio::try_join!(
-                async { api.artist(&id).await.map_err(err) },
-                async { all_pages(|o| api.artist_albums(&id, o, Filter::Albums)).await.map_err(err) },
-                async { all_pages(|o| api.artist_albums(&id, o, Filter::EpsAndSingles)).await.map_err(err) },
-            )?;
-            // albums and singles are grouped apart: a single never hides in an album's card
-            let mut albums = album_cards(&state, &full);
-            albums.extend(album_cards(&state, &singles));
+            let view = catalog::artist_view(
+                &api,
+                &id,
+                state.settings().artist_page.album_order,
+                &state.settings().album_versions,
+                VERSION_LANG,
+            )
+            .await
+            .map_err(err)?;
             TidalDetail {
-                header: catalog::artist_hit(&artist),
+                header: view.header,
                 owned: false,
                 description: None,
                 tracks: vec![],
-                albums,
+                albums: view.albums,
+                top_tracks: view.top_tracks,
+                eps_and_singles: view.eps_and_singles,
+                compilations: view.compilations,
                 total: 0,
                 duration_ms: None,
                 next_offset: None,
@@ -686,6 +706,14 @@ pub async fn tidal_detail(
         }
         other => return Err(format!("unknown kind `{other}`")),
     })
+}
+
+/// The artist and album of a track by its Tidal id, for items that carry no
+/// ids (restored queue, rides, HomeFi playlists).
+#[tauri::command]
+pub async fn tidal_track_links(state: State<'_, AppState>, id: String) -> CmdResult<catalog::TrackLinks> {
+    let api = state.api().map_err(err)?;
+    catalog::track_links(&api, &id).await.map_err(err)
 }
 
 /// Every release of an album (explicit / clean, stereo / Atmos, remasters,
@@ -1574,6 +1602,9 @@ mod tests {
                 quality: None,
                 isrc: None,
                 duration_ms: None,
+                artist_id: None,
+                album_id: None,
+                year: None,
                 versions: Vec::new(),
             })
             .collect()

@@ -135,6 +135,17 @@ class TidalViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    init {
+        // another album order: the artist pages shown come back sorted anew
+        viewModelScope.launch {
+            settings.settings.map { it.artistAlbumOrder }.distinctUntilChanged().drop(1).collect {
+                val shown = _pages.value.keys.filterIsInstance<TidalRoute.Artist>()
+                _pages.update { pages -> pages - shown.filter { it !in _stack.value }.toSet() }
+                shown.filter { it in _stack.value }.forEach(::load)
+            }
+        }
+    }
+
     /** One page request per list at a time (main thread only). */
     private val moreJobs = mutableMapOf<ListKey, Job>()
 
@@ -166,7 +177,7 @@ class TidalViewModel(app: Application) : AndroidViewModel(app) {
             val result = runCatching {
                 Busy.track {
                     when (route) {
-                        is TidalRoute.Artist -> engine.artistPage(route.id)
+                        is TidalRoute.Artist -> engine.artistPage(route.id, settings.current.artistAlbumOrder)
                         is TidalRoute.Album ->
                             (if (lazy) engine.albumPageFirst(route.id) else engine.albumPage(route.id))
                                 .let { TrackListPage(it, PagedHits(it.tracks, it.numberOfTracks.toInt(), it.tracksNextOffset)) }

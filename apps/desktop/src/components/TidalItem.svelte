@@ -22,11 +22,17 @@
   let queued = $state(false);
   /** Every release of this album (itself included), for "Other versions". */
   let versions = $state<VersionHit[]>([]);
+  const isArtist = $derived(v?.kind === "artist");
+  /** Artist pages: every popular song, not only the first few. */
+  let showAllTop = $state(false);
+  const topShown = $derived(app.settings?.artist_page?.top_songs ?? 5);
 
   // the first page shows right away; with lazy lists off the rest streams in behind it
   async function fetchDetail(kind: Kind, id: string) {
     const d = await api.tidalDetail(kind, id, true);
-    const pages = Paged.from((offset, rest) => api.tidalDetailPage(kind, id, offset, rest), d.tracks, d.total, d.next_offset, false, {
+    // an artist page lists its popular songs where other pages list their tracks
+    const first = kind === "artist" ? (d.top_tracks ?? []) : d.tracks;
+    const pages = Paged.from((offset, rest) => api.tidalDetailPage(kind, id, offset, rest), first, kind === "artist" ? first.length : d.total, kind === "artist" ? null : d.next_offset, false, {
       pages: (offset, onPage, load) => api.tidalDetailStream(kind, id, offset, onPage, load),
       cancel: api.tidalCancel,
     });
@@ -48,6 +54,7 @@
     list = null;
     error = null;
     queued = false;
+    showAllTop = false;
     versions = [];
     // the other releases come from the artist's page: they show up a moment later
     if (kind === "album" && app.albumVersions.group) {
@@ -82,9 +89,11 @@
   const trackCount = $derived(done ? tracks.length : Math.max(detail?.total ?? 0, tracks.length));
 
   const isOwned = (t: Hit) => !!(t.isrc && app.localIsrc.has(t.isrc));
-  const owned = $derived(tracks.filter(isOwned));
-  const missing = $derived(tracks.filter((t) => !isOwned(t)));
-  const complete = $derived(done && !!tracks.length && missing.length === 0);
+  // an artist's popular songs aren't the discography: the download counts below are for lists
+  const counted = $derived(isArtist ? [] : tracks);
+  const owned = $derived(counted.filter(isOwned));
+  const missing = $derived(counted.filter((t) => !isOwned(t)));
+  const complete = $derived(done && !isArtist && !!tracks.length && missing.length === 0);
   // more than this may be downloaded among the pages not loaded yet
   const more = $derived(done ? "" : "+");
   let wiping = $state(false);
@@ -122,7 +131,7 @@
   // progress of this list's download: counts the rows by state
   const dlCount = $derived.by(() => {
     const c = { waiting: 0, downloading: 0, done: 0, failed: 0 };
-    for (const t of tracks) {
+    for (const t of counted) {
       const d = app.trackDownloads[t.id];
       if (d) c[d.state]++;
     }
@@ -221,6 +230,12 @@
   // downloaded tracks play from the library, the others stream from Tidal
   const source = $derived<SourceContext | null>(v && detail && v.kind !== "artist" ? { kind: v.kind, id: v.id, name: detail.header.title } : null);
   const scope = $derived<TasteScope | null>(v && detail && v.kind !== "mix" ? { kind: v.kind, id: v.id, name: detail.header.title } : null);
+  /** The artist page's grids, in order; empty ones aren't drawn. Other artists' releases keep their artist line. */
+  const SECTIONS = [
+    { title: "Albums", cards: (d: TidalDetail) => d.albums, byArtist: false },
+    { title: "EPs & singles", cards: (d: TidalDetail) => d.eps_and_singles ?? [], byArtist: false },
+    { title: "Appears on", cards: (d: TidalDetail) => d.compilations ?? [], byArtist: true },
+  ];
   const play = (shuffle = false) => run(async () => app.playTidal(await allTracks(), 0, shuffle, source), shuffle ? "shuffle" : "play");
 </script>
 
@@ -237,8 +252,11 @@
       <div class="eyebrow">{v?.kind}</div>
       <h1>{detail.header.title}{#if detail.header.explicit && v?.kind === "album"}<span class="badge e big" title="Explicit">E</span>{/if}</h1>
       <div class="muted">
-        {#if v?.kind !== "playlist"}{detail.header.subtitle} · {/if}
-        {#if trackCount}{trackCount} tracks{#if total}{` · ${formatTime(total)}`}{/if}{/if}
+        {#if v?.kind === "album" && detail.header.artist_id && detail.header.artist}
+          <button class="link" title="Go to artist" onclick={() => (app.view = { name: "tidal-item", kind: "artist", id: detail!.header.artist_id!, back: app.view })}>{detail.header.artist}</button>
+          {detail.header.subtitle.startsWith(detail.header.artist) ? detail.header.subtitle.slice(detail.header.artist.length) : ` · ${detail.header.subtitle}`} ·
+        {:else if v?.kind !== "playlist"}{detail.header.subtitle}{#if !isArtist} · {/if}{/if}
+        {#if trackCount && !isArtist}{trackCount} tracks{#if total}{` · ${formatTime(total)}`}{/if}{/if}
         {#if owned.length} · <span class="have">{owned.length}{more} downloaded</span>{/if}
       </div>
       {#if detail.header.quality || labels.length || versions.length > 1}
@@ -325,16 +343,34 @@
     </div>
   </header>
 
-  {#if detail.albums.length}
-    <h2>Albums & singles</h2>
-    <div class="grid">
-      {#each detail.albums as album (album.id)}
-        <AlbumCard hit={album} />
-      {/each}
-    </div>
+  {#if isArtist}
+    {#if tracks.length}
+      {@const shown = showAllTop ? tracks : tracks.slice(0, topShown)}
+      <h2>Top songs</h2>
+      <div class="list">
+        {#each shown as hit, i (hit.id)}
+          <HitRow {hit} index={i + 1} list={tracks} whole={null} enter={false} />
+        {/each}
+      </div>
+      {#if tracks.length > topShown}
+        <button class="btn tonal more" aria-expanded={showAllTop} onclick={() => (showAllTop = !showAllTop)}>{showAllTop ? "Show less" : `Show all (${tracks.length})`}</button>
+      {/if}
+    {/if}
+    {#each SECTIONS as sec (sec.title)}
+      {@const cards = sec.cards(detail)}
+      {#if cards.length}
+        <h2>{sec.title}</h2>
+        <div class="grid">
+          {#each cards as album (album.id)}
+            <AlbumCard hit={album} byArtist={sec.byArtist} />
+          {/each}
+        </div>
+      {/if}
+    {/each}
   {/if}
 
   <!-- only the rows near the screen exist (a long playlist stays light) -->
+{#if !isArtist}
   <div class="list" {@attach win.attach(() => tracks.length)}>
     <div aria-hidden="true" style:height="{win.before}px"></div>
     {#each tracks.slice(win.start, win.end) as hit, j (hit.id + ":" + (win.start + j))}
@@ -344,6 +380,7 @@
     <div aria-hidden="true" style:height="{win.after}px"></div>
     {#if list}<PageMore {list} />{/if}
   </div>
+{/if}
 {/if}
 
 <style>
@@ -400,6 +437,17 @@
     grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
     gap: 20px 16px;
     margin-bottom: 20px;
+  }
+  .link {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .link:hover {
+    text-decoration: underline;
+  }
+  .more {
+    align-self: flex-start;
+    margin: 8px 0 20px;
   }
   .labels {
     display: flex;

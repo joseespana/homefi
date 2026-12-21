@@ -71,6 +71,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Person
+import com.perseusoft.homefi.ui.library.LibraryTarget
+import com.perseusoft.homefi.ui.tidal.TidalRoute
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Download
@@ -194,12 +197,19 @@ private fun PlayerLayout.icon(): ImageVector = when (this) {
  * the side player, so closing it goes back to the side (and says so).
  */
 @Composable
-fun NowPlayingScreen(onClose: () -> Unit, docked: Boolean = false) {
+fun NowPlayingScreen(
+    onClose: () -> Unit,
+    docked: Boolean = false,
+    onOpenTidal: ((TidalRoute) -> Unit)? = null,
+    onOpenLibrary: ((LibraryTarget) -> Unit)? = null,
+) {
     BackHandler(onBack = onClose)
     PlayerContent(
         playerSource(),
         onClose = onClose,
         close = if (docked) PlayerClose.TO_SIDE else PlayerClose.DOWN,
+        onOpenTidal = onOpenTidal,
+        onOpenLibrary = onOpenLibrary,
     )
 }
 
@@ -209,7 +219,13 @@ fun NowPlayingScreen(onClose: () -> Unit, docked: Boolean = false) {
  * it keeps working for the screen on the left.
  */
 @Composable
-fun SidePlayer(onHide: () -> Unit, onMaximize: () -> Unit, modifier: Modifier = Modifier) {
+fun SidePlayer(
+    onHide: () -> Unit,
+    onMaximize: () -> Unit,
+    modifier: Modifier = Modifier,
+    onOpenTidal: ((TidalRoute) -> Unit)? = null,
+    onOpenLibrary: ((LibraryTarget) -> Unit)? = null,
+) {
     Box(modifier.clip(RoundedCornerShape(topStart = SidePlayerCorner, bottomStart = SidePlayerCorner))) {
         PlayerContent(
             playerSource(),
@@ -218,6 +234,8 @@ fun SidePlayer(onHide: () -> Unit, onMaximize: () -> Unit, modifier: Modifier = 
             close = PlayerClose.HIDE_SIDE,
             // sharing is one tap away in the full player; the narrow bar keeps the essentials
             showShare = false,
+            onOpenTidal = onOpenTidal,
+            onOpenLibrary = onOpenLibrary,
         )
     }
 }
@@ -266,6 +284,9 @@ fun PlayerContent(
     showShare: Boolean = true,
     showQueue: Boolean = true,
     header: (@Composable (actions: @Composable RowScope.() -> Unit) -> Unit)? = null,
+    /** "Go to artist / album" of the song: Tidal pages and library pages (a room's player passes none). */
+    onOpenTidal: ((TidalRoute) -> Unit)? = null,
+    onOpenLibrary: ((LibraryTarget) -> Unit)? = null,
 ) {
     val app = LocalContext.current.homefi
     val state by source.state.collectAsStateWithLifecycle()
@@ -278,6 +299,10 @@ fun PlayerContent(
     val current = state.current
     val cover = current?.coverModel()
     val layout = settings.playerLayout
+    // only this phone's own song has pages to go to (not a room's)
+    val ownSong = playerCapabilities().remoteName == null
+    val ownLinks = rememberPlayerLinks(current, onOpenTidal, onOpenLibrary)
+    val links = if (ownSong) ownLinks else null
 
     // lyrics in place of the layout; back closes them first
     var lyricsOpen by rememberSaveable { mutableStateOf(false) }
@@ -316,7 +341,7 @@ fun PlayerContent(
     val retro = retroBackground(layout)
     // opaque even when the skin's surfaces are glass (the app is underneath)
     val base = LocalSkin.current.base
-    CompositionLocalProvider(LocalPlayerSource provides source) {
+    CompositionLocalProvider(LocalPlayerSource provides source, LocalPlayerLinks provides links) {
     ProvideMotionStyle(layout) {
     Box(
         Modifier
@@ -432,6 +457,26 @@ private fun PlayerActions(
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             val app = LocalContext.current.homefi
             val eqActive by app.equalizer.active.collectAsStateWithLifecycle()
+            // always here, whatever "names open their pages" says (that setting only turns off the taps on the text)
+            val links = LocalPlayerLinks.current
+            val playing = app.player.state.collectAsStateWithLifecycle().value.current
+            if (links != null) {
+                // a lookup keeps the menu open (its spinner shows); the menu closes when it ends
+                var waiting by remember { mutableStateOf(false) }
+                LaunchedEffect(links.busy) {
+                    if (links.busy != null) waiting = true else if (waiting) menu = false
+                }
+                LinkKind.entries.filter { links.available(playing, it) }.forEach { kind ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (kind == LinkKind.ARTIST) R.string.player_go_to_artist else R.string.player_go_to_album)) },
+                        leadingIcon = { Icon(if (kind == LinkKind.ARTIST) Icons.Rounded.Person else Icons.Rounded.Album, null) },
+                        trailingIcon = if (links.busy == kind) ({ CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) }) else null,
+                        enabled = links.busy == null,
+                        onClick = { if (!links.open(kind)) menu = false },
+                    )
+                }
+                HorizontalDivider()
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.sound_title)) },
                 leadingIcon = {
@@ -728,13 +773,9 @@ private fun Info(slot: TrackSlot, centered: Boolean, modifier: Modifier = Modifi
                     textAlign = if (centered) TextAlign.Center else TextAlign.Start,
                     modifier = Modifier.basicMarquee(), // long titles scroll instead of being cut
                 )
-                Text(
-                    listOf(shown?.artist.orEmpty(), shown?.album.orEmpty()).filter(String::isNotBlank).joinToString(" · "),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                // the names open their pages when the setting is on and this is the song playing (not the one sliding out)
+                val links = LocalPlayerLinks.current.takeIf { settings.playerLinks && shown?.mediaId == current?.mediaId }
+                InfoLine(shown, links, centered)
             }
         }
         Spacer(Modifier.height(if (compact) Space.xs else Space.s))
@@ -770,6 +811,50 @@ private fun Info(slot: TrackSlot, centered: Boolean, modifier: Modifier = Modifi
         }
         if (chain) SignalChain(current, Modifier.padding(top = Space.xs), centered = centered)
         CrossfadeIndicator(Modifier.padding(top = Space.xs))
+    }
+}
+
+/** `artist · album`; with [links] each name is a button to its page (a small spinner shows while it is looked up). */
+@Composable
+private fun InfoLine(shown: NowPlaying?, links: PlayerLinks?, centered: Boolean) {
+    val artist = shown?.artist.orEmpty()
+    val album = shown?.album.orEmpty()
+    val style = MaterialTheme.typography.bodyMedium
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    if (links == null) {
+        Text(
+            listOf(artist, album).filter(String::isNotBlank).joinToString(" · "),
+            style = style,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        return
+    }
+    @Composable
+    fun Name(text: String, kind: LinkKind, modifier: Modifier) {
+        if (text.isBlank()) return
+        val enabled = links.available(shown, kind) && links.busy == null
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text,
+                style = style,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false).clickable(enabled = enabled) { links.open(kind) },
+            )
+            if (links.busy == kind) CircularProgressIndicator(Modifier.padding(start = 4.dp).size(12.dp), strokeWidth = 1.5.dp)
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Name(artist, LinkKind.ARTIST, Modifier.weight(1f, fill = false))
+        if (artist.isNotBlank() && album.isNotBlank()) Text(" · ", style = style, color = color)
+        Name(album, LinkKind.ALBUM, Modifier.weight(1f, fill = false))
     }
 }
 

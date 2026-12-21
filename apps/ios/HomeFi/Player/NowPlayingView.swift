@@ -50,7 +50,9 @@ struct NowPlayingView: View {
     @Environment(PlayerController.self) private var player
     @Environment(PlayerSettingsStore.self) private var prefs
     @Environment(LyricsStore.self) private var lyricsStore
+    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @State private var links = PlayerLinks()
     @State private var queueOpen = false
     @State private var outputsOpen = false
     @State private var lyricsOpen = false
@@ -96,13 +98,21 @@ struct NowPlayingView: View {
         }
         .modifier(PlayerScheme(scheme: look.scheme))
         .tint(layout.accent ?? .homefiAccent)
+        .environment(links)
+        .environment(\.openPlayerLink) { [links, model] target in links.open(target, model: model) { dismiss() } }
+        // the sheet covers the root's toasts: "no connection" shows over the player
+        .notesHost()
+        .onDisappear { links.cancel() }
         .sheet(isPresented: $queueOpen) { QueueSheet() }
         .sheet(isPresented: $outputsOpen) { OutputPicker() }
         .task(id: (mediaId ?? "") + (lyricsOpen || prefs.lyricsAutoOpen ? "+" : "-")) {
             if let mediaId, lyricsOpen || prefs.lyricsAutoOpen { lyricsStore.request(mediaId) }
         }
         .onChange(of: hasLyrics) { _, has in autoOpenIfWanted(has: has, mediaId: mediaId) }
-        .onChange(of: mediaId) { _, id in autoOpenIfWanted(has: id.flatMap { lyricsStore.state(for: $0) }?.lyrics != nil, mediaId: id) }
+        .onChange(of: mediaId) { _, id in
+            links.cancel()
+            autoOpenIfWanted(has: id.flatMap { lyricsStore.state(for: $0) }?.lyrics != nil, mediaId: id)
+        }
         .onChange(of: player.index) { old, new in
             // next, or wrapping from the last song to the first, goes forward; anything else back
             let last = player.queue.count - 1
@@ -153,10 +163,12 @@ private struct PlayerScheme: ViewModifier {
     }
 }
 
-/// Close, lyrics, layout picker, audio output and queue.
+/// Close, lyrics, the menu (go to artist / album, layout picker), audio output and queue.
 private struct TopBar: View {
     @Environment(PlayerSettingsStore.self) private var prefs
     @Environment(PlayerController.self) private var player
+    @Environment(PlayerLinks.self) private var links
+    @Environment(\.openPlayerLink) private var openLink
     let layout: PlayerLayout
     let lyricsOpen: Bool
     let output: AudioOutputWatcher
@@ -172,13 +184,23 @@ private struct TopBar: View {
             Spacer()
             barButton("quote.bubble", label: lyricsOpen ? "Close lyrics" : "Show lyrics", tint: lyricsOpen ? LyricsPalette.of(layout).fill : nil, action: onLyrics)
             Menu {
-                Picker(String(localized: "Player layout", table: "Player"), selection: $prefs.layout) {
-                    ForEach(PlayerLayout.allCases) { Label($0.label, systemImage: $0.symbol).tag($0) }
+                Section {
+                    linkButton(.artist, label: "Go to artist", symbol: "person.crop.circle")
+                    linkButton(.album, label: "Go to album", symbol: "square.stack")
                 }
+                Picker(selection: $prefs.layout) {
+                    ForEach(PlayerLayout.allCases) { Label($0.label, systemImage: $0.symbol).tag($0) }
+                } label: {
+                    Label { Text("Player layout", tableName: "Player") } icon: { Image(systemName: "square.grid.2x2") }
+                }
+                .pickerStyle(.menu)
             } label: {
-                Image(systemName: "square.grid.2x2").frame(width: 44, height: 44).contentShape(Rectangle())
+                Group {
+                    if links.resolving != nil { ProgressView() } else { Image(systemName: "ellipsis.circle") }
+                }
+                .frame(width: 44, height: 44).contentShape(Rectangle())
             }
-            .accessibilityLabel(Text("Player layout", tableName: "Player"))
+            .accessibilityLabel(Text("More", tableName: "Player"))
             barButton(output.kind.symbol, label: "Audio output", action: onOutputs)
             barButton("list.bullet", label: "Queue", enabled: !player.queue.isEmpty, action: onQueue)
         }
@@ -186,6 +208,15 @@ private struct TopBar: View {
         .foregroundStyle(.primary)
         .padding(.horizontal, PlayerSpace.xs)
         .frame(height: 48)
+    }
+
+    private func linkButton(_ target: PlayerLinkTarget, label: LocalizedStringKey, symbol: String) -> some View {
+        Button {
+            openLink?(target)
+        } label: {
+            Label { Text(label, tableName: "Player") } icon: { Image(systemName: symbol) }
+        }
+        .disabled(links.resolving != nil || !links.available(target, for: player.current))
     }
 
     private func barButton(_ symbol: String, label: LocalizedStringKey, tint: Color? = nil, enabled: Bool = true, action: @escaping () -> Void) -> some View {

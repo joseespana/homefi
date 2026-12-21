@@ -5,6 +5,7 @@
   import { useSettings } from "../model.svelte";
   import PathList from "../PathList.svelte";
   import SettingsGroup from "../SettingsGroup.svelte";
+  import SwitchRow from "../SwitchRow.svelte";
   import SettingsIntro from "../SettingsIntro.svelte";
 
   let { settings }: { settings: Settings } = $props();
@@ -30,4 +31,13 @@
 
 <SettingsGroup title="Folders">
   <PathList label="Music folders" paths={settings.library_dirs} addLabel="Add music folder" emptyText="No folders yet. Add the folders with your music." onadd={addLibraryDir} onremove={removeLibraryDir} />
+</SettingsGroup>
+
+<SettingsGroup title="Artists">
+  <SwitchRow
+    label="Artist view grouped by album"
+    hint="An artist's songs sit under their albums, each with its cover, year and Play. Off, they show as one list"
+    checked={settings.library_artist_by_album ?? true}
+    onchange={(on) => m.save({ library_artist_by_album: on })}
+  />
 </SettingsGroup>

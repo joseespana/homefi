@@ -173,6 +173,12 @@ export interface Hit {
   duration_ms: number | null;
   /** Albums shown as one card: every release of it (this one is `primary`). Absent otherwise. */
   versions?: VersionHit[];
+  /** Tracks, albums, videos: the (main) artist's Tidal id. */
+  artist_id?: string;
+  /** Tracks: the album's id; albums: their own id. */
+  album_id?: string;
+  /** Albums: release year. */
+  year?: number;
 }
 
 /** One release of an album (homefi_core::catalog::VersionHit), for the version picker. */
@@ -199,6 +205,23 @@ export interface VersionHit {
 }
 
 /** Which release of an album a card shows (homefi_core::album_versions::VersionPrefs). */
+/** Artist and album of a song whose item doesn't carry them (restored queue, rides). */
+export interface TrackLinks {
+  artist_id: string | null;
+  artist: string;
+  album_id: string | null;
+  album: string;
+}
+
+export type AlbumOrder = "newest_first" | "oldest_first" | "tidal";
+
+/** Artist pages (homefi-desktop `ArtistPagePrefs`). */
+export interface ArtistPagePrefs {
+  album_order: AlbumOrder;
+  /** Popular songs shown before "Show all": 5, 10 or 20 (all of them). */
+  top_songs: number;
+}
+
 export interface AlbumVersionPrefs {
   /** One card per album; off lists every release as Tidal does. */
   group: boolean;
@@ -221,7 +244,13 @@ export interface TidalDetail {
   description: string | null;
   /** The first page (lazy) or every track. */
   tracks: Hit[];
+  /** Artist pages: albums, EPs & singles and "Appears on", each ordered by Settings → Tidal → Artist pages. */
   albums: Hit[];
+  /** Artist pages: the popular songs (up to 20). */
+  top_tracks?: Hit[];
+  eps_and_singles?: Hit[];
+  /** Artist pages: compilations and other artists' releases they appear on. */
+  compilations?: Hit[];
   /** Tracks in the whole list (Tidal's count). */
   total: number;
   duration_ms: number | null;
@@ -386,6 +415,12 @@ export interface Settings {
   sound_ui: SoundUiSettings;
   /** One card per album on Tidal lists, and which release it shows. */
   album_versions: AlbumVersionPrefs;
+  /** How artist pages list albums and popular songs. */
+  artist_page: ArtistPagePrefs;
+  /** Artist and album names in the player open their pages. */
+  player_links: boolean;
+  /** A library artist's songs under their albums. */
+  library_artist_by_album: boolean;
   /** "Get ready for a concert" and the playlists HomeFi makes. */
   playlists: PlaylistSettings;
   /** Reading and ripping discs (Settings → Discs); camelCase inside, like `eq`. */
@@ -1034,6 +1069,8 @@ export interface StreamItem {
   cover_url?: string | null;
   duration_ms?: number | null;
   explicit?: boolean;
+  artist_id?: string;
+  album_id?: string;
 }
 
 // ---------------------------------------------------------------- HomeFi playlists (concert)
@@ -1626,6 +1663,8 @@ export const api = {
   tidalDetailPage: (kind: Kind, id: string, offset: number, rest = false) => invoke<HitPage>("tidal_detail_page", { kind, id, offset, rest }),
   /** Every release of an album (itself included), for "Other versions". */
   tidalAlbumVersions: (id: string) => invoke<VersionHit[]>("tidal_album_versions", { id }),
+  /** Artist and album ids of a song (for "Go to artist" when its item doesn't carry them). */
+  tidalTrackLinks: (id: string) => invoke<TrackLinks>("tidal_track_links", { id }),
   /** Every page of a collection from `offset`, each sent to `onPage` as it arrives (cancel with `tidalCancel(load)`). */
   tidalLibraryStream: (kind: LibraryKind, offset: number, onPage: (page: HitPage) => void, load: number) =>
     streamPages("tidal_library_stream", { kind, offset, load }, onPage),

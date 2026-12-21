@@ -151,6 +151,26 @@
         }
       }
     },
+    "Go to album": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ir al álbum"
+          }
+        }
+      }
+    },
+    "Go to artist": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ir al artista"
+          }
+        }
+      }
+    },
     "Headphone jack": {
       "localizations": {
         "es": {
@@ -327,6 +347,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Modo"
+          }
+        }
+      }
+    },
+    "More": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más"
           }
         }
       }
@@ -671,6 +701,16 @@
         }
       }
     },
+    "TIDAL has no page for this": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TIDAL no tiene una página para esto"
+          }
+        }
+      }
+    },
     "Text size": {
       "localizations": {
         "es": {
@@ -727,6 +767,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delgada"
+          }
+        }
+      }
+    },
+    "This song is no longer in your library": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta canción ya no está en tu biblioteca"
           }
         }
       }
@@ -817,6 +867,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Si la canción tiene letra, el reproductor la muestra de inmediato"
+          }
+        }
+      }
+    },
+    "You need a connection to open this on TIDAL": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Necesitas conexión para abrirlo en TIDAL"
           }
         }
       }

@@ -71,6 +71,15 @@
   {/if}
 </SettingsGroup>
 
+<SettingsGroup title="Links">
+  <SwitchRow
+    label="Artist and album names open their pages"
+    hint="Tap the artist or the album in the player to open it. “Go to artist” and “Go to album” stay in the player's buttons either way"
+    checked={settings.player_links ?? true}
+    onchange={(on) => m.save({ player_links: on })}
+  />
+</SettingsGroup>
+
 <SettingsGroup title="Signal chain" description="The path of the sound: the file, what works on it (resampling, loudness, equalizer) and the output. Point at a stage for everything about it.">
   <ChoiceList label="Signal chain" options={CHAINS} value={chain} onchange={(id) => m.saveRoom(id === "off" ? { signal_chain: false } : { signal_chain: true, signal_style: id })} />
   {#if settings.room.signal_chain !== false && settings.room.signal_style !== "detailed"}

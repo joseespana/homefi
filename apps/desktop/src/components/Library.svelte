@@ -24,6 +24,13 @@
   const album = $derived(view.name === "album" ? groupAlbums(app.tracks).find((a) => a.key === view.key) : undefined);
   const artist = $derived(view.name === "artist" ? groupArtists(app.tracks).find((a) => a.name === view.name_) : undefined);
 
+  /** The artist's albums, newest first (no year last), when the setting groups them. */
+  const artistAlbums = $derived(
+    artist && (app.settings?.library_artist_by_album ?? true)
+      ? groupAlbums(artist.tracks).sort((a, b) => (b.year ?? -1) - (a.year ?? -1) || a.title.localeCompare(b.title))
+      : null,
+  );
+
   const title = $derived(
     { songs: "Songs", albums: "Albums", artists: "Artists" }[view.name as string] ?? "",
   );
@@ -91,7 +98,23 @@
       <button class="btn tonal" title="Queue" onclick={(e) => queueAll(e, artist.name || "Unknown artist", artist.tracks)}><Icon name="queue" size={16} /> Queue</button>
     </div>
   </header>
-  <TrackTable tracks={artist.tracks} />
+  {#if artistAlbums}
+    {#each artistAlbums as a (a.key)}
+      <section class="album-section">
+        <div class="album-head">
+          <Cover path={a.tracks[0].path} size={64} radius={8} icon="disc" />
+          <div class="album-info">
+            <button class="album-title ellipsis" title="Open the album" onclick={() => (app.view = { name: "album", key: a.key })}>{a.title || "Unknown album"}</button>
+            <div class="muted small">{a.year ? `${a.year} · ` : ""}{a.tracks.length} songs</div>
+          </div>
+          <button class="btn tonal" title="Play {a.title || 'this album'}" onclick={() => playAll(a.tracks, false, a.title ? albumSource(a.title) : null)}><Icon name="play" size={16} /> Play</button>
+        </div>
+        <TrackTable tracks={a.tracks} numbered showAlbum={false} source={a.title ? albumSource(a.title) : null} />
+      </section>
+    {/each}
+  {:else}
+    <TrackTable tracks={artist.tracks} />
+  {/if}
 {:else}
   <header class="head">
     <div>
@@ -237,6 +260,32 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+  }
+  .album-section {
+    margin-bottom: 26px;
+  }
+  .album-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 8px;
+  }
+  .album-info {
+    flex: 1;
+    min-width: 0;
+  }
+  .album-title {
+    display: block;
+    max-width: 100%;
+    font-size: 17px;
+    font-weight: 700;
+    text-align: left;
+  }
+  .album-title:hover {
+    text-decoration: underline;
+  }
+  .small {
+    font-size: 12.5px;
   }
   .grid {
     display: grid;

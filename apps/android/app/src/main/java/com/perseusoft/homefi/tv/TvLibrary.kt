@@ -92,6 +92,17 @@ fun TvLibrary(entryKey: Int) {
     var restoreNonce by remember { mutableIntStateOf(0) }
     var restoreKey by remember { mutableStateOf<Any?>(null) }
 
+    // the player's Artist / Album pills open one page on arrival (the filter is cleared so it is there)
+    LaunchedEffect(Unit) {
+        val artist = TvLinkHandoff.takeLibraryArtist()
+        val album = TvLinkHandoff.takeLibraryAlbum()
+        if (artist != null || album != null) {
+            query = ""
+            artistName = artist
+            albumKey = album
+        }
+    }
+
     val tracks = remember(library.tracks, query) { library.tracks.filterQuery(query) }
     val albums = remember(tracks) { tracks.albums() }
     val artists = remember(tracks) { tracks.artists() }
@@ -141,14 +152,20 @@ fun TvLibrary(entryKey: Int) {
                 )
             }
             is LibraryPage.ArtistPage -> artists.firstOrNull { it.name == shown.name }?.let { artist ->
+                // one section per album (setting): oldest first, the untagged last; else the flat list by album
+                val byAlbum = app.settings.settings.collectAsStateWithLifecycle().value.libraryArtistByAlbum
+                val groups = remember(artist, byAlbum) {
+                    if (byAlbum) artist.tracks.albums().sortedWith(compareBy<Album> { it.year == null }.thenBy { it.year }.thenBy { it.title.lowercase() }) else null
+                }
                 TvTrackPage(
                     title = artist.name.ifBlank { stringResource(R.string.unknown_artist) },
                     subtitle = stringResource(R.string.library_count, artist.tracks.size),
                     cover = artist.tracks.firstOrNull()?.let { EmbeddedCover(it.path) },
                     coverIcon = Icons.Rounded.Person,
                     round = true,
-                    tracks = artist.tracks.ordered(TvSort.ALBUM),
+                    tracks = groups?.flatMap { it.tracks } ?: artist.tracks.ordered(TvSort.ALBUM),
                     source = Sources.artist("", artist.name),
+                    albums = groups,
                 )
             }
             is LibraryPage.PlaylistPage -> library.playlists.firstOrNull { it.path == shown.path }?.let { playlist ->
@@ -483,6 +500,8 @@ private fun TvTrackPage(
     round: Boolean = false,
     tags: List<String> = emptyList(),
     numbered: Boolean = false,
+    /** An artist's albums, in the order of [tracks]: each gets a header over its songs. */
+    albums: List<Album>? = null,
 ) {
     val app = LocalContext.current.homefi
     val nav = LocalTvNav.current
@@ -495,6 +514,9 @@ private fun TvTrackPage(
     var rowMenu by remember { mutableStateOf<LibraryTrack?>(null) }
     val firstFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     val rowsEntry = remember { androidx.compose.ui.focus.FocusRequester() }
+    val entries = remember(tracks, albums) {
+        albums?.flatMap { album -> listOf<PageEntry>(PageEntry.Header(album)) + album.tracks.map(PageEntry::Song) } ?: tracks.map(PageEntry::Song)
+    }
     TvDetailPage(
         title = title,
         subtitle = subtitle,
@@ -513,7 +535,13 @@ private fun TvTrackPage(
             contentPadding = PaddingValues(start = 6.dp, end = 24.dp, top = 12.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            itemsIndexed(tracks, key = { _, t -> t.path }) { index, track ->
+            itemsIndexed(entries, key = { _, e -> if (e is PageEntry.Header) "album-${e.album.key}" else (e as PageEntry.Song).track.path }) { _, entry ->
+                if (entry is PageEntry.Header) {
+                    AlbumHeader(entry.album)
+                    return@itemsIndexed
+                }
+                val track = (entry as PageEntry.Song).track
+                val index = if (track.path == tracks.firstOrNull()?.path) 0 else 1
                 val gone = library.unavailable(track.path)
                 val current = track.path == playing.current?.mediaId
                 TvRow(
@@ -542,4 +570,22 @@ private fun TvTrackPage(
     }
     if (queueMenu) TvActionMenu(title, null, queueActions { next -> app.player.queueTracks(playable, next) }) { queueMenu = false }
     rowMenu?.let { track -> TvActionMenu(track.title, track.artist, libraryTrackActions(track)) { rowMenu = null } }
+}
+
+/** A line of a track page: an album header (an artist grouped by album) or one of its songs. */
+private sealed interface PageEntry {
+    data class Header(val album: Album) : PageEntry
+    data class Song(val track: LibraryTrack) : PageEntry
+}
+
+/** The title and year of one album of an artist, over its songs; not focusable, D-pad skips it. */
+@Composable
+private fun AlbumHeader(album: Album) {
+    val title = album.title.ifBlank { stringResource(R.string.unknown_album) }
+    androidx.compose.material3.Text(
+        listOfNotNull(title, album.year?.toString()).joinToString(" · "),
+        style = TvType.section,
+        color = LocalTvLook.current.ink,
+        modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 2.dp),
+    )
 }

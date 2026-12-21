@@ -146,10 +146,17 @@ private enum class LibraryTab(val label: Int) {
     PLAYLISTS(R.string.library_playlists),
 }
 
+/** A page of the library another screen asks to open (the player's "Go to artist / album"). */
+sealed interface LibraryTarget {
+    data class Artist(val name: String) : LibraryTarget
+    data class Album(val key: String) : LibraryTarget
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryScreen() {
+fun LibraryScreen(target: LibraryTarget? = null, onTargetHandled: () -> Unit = {}) {
     val app = LocalContext.current.homefi
+    val prefs by app.settings.settings.collectAsStateWithLifecycle()
     val state by app.library.state.collectAsStateWithLifecycle()
     val playing by app.player.state.collectAsStateWithLifecycle()
     val currentId = playing.current?.mediaId
@@ -173,6 +180,21 @@ fun LibraryScreen() {
     val snackbar = remember { SnackbarHostState() }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { app.library.refresh() }
+
+    // the player asked for an artist or album: close what is open, clear the search and show it
+    LaunchedEffect(target) {
+        if (target == null) return@LaunchedEffect
+        query = ""
+        concertOpen = false
+        homeListId = null
+        playlistPath = null
+        aiChat = null
+        when (target) {
+            is LibraryTarget.Artist -> { albumKey = null; artistName = target.name }
+            is LibraryTarget.Album -> { artistName = null; albumKey = target.key }
+        }
+        onTargetHandled()
+    }
 
     // a song sent here from a menu opens a chat with it; a chat picked in the chats menu or a notice comes back
     LaunchedEffect(Unit) {
@@ -281,7 +303,14 @@ fun LibraryScreen() {
                 )
             }
             is LibraryPage.ArtistPage -> artists.firstOrNull { it.name == shown.name }?.let { openArtist ->
-                TrackList(
+                if (prefs.libraryArtistByAlbum) {
+                    ArtistByAlbum(
+                        artist = openArtist,
+                        currentId = currentId,
+                        onBack = { artistName = null },
+                        onSound = openArtist.name.takeIf { it.isNotBlank() }?.let { n -> { app.sound.openMenu(TasteScope.Artist(id = "", name = n)) } },
+                    )
+                } else TrackList(
                     tracks = openArtist.tracks,
                     currentId = currentId,
                     source = Sources.artist("", openArtist.name),
@@ -544,6 +573,47 @@ private fun TrackList(tracks: List<LibraryTrack>, currentId: String?, source: So
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
             item(key = "header") { Column(itemMotion(0)) { header() } }
             trackItems(tracks, currentId) { index -> player.play(tracks, index, source = source) }
+        }
+    }
+}
+
+/** An artist's songs in one section per album: cover, title, year and Play, then the album's songs. */
+@Composable
+private fun ArtistByAlbum(artist: Artist, currentId: String?, onBack: () -> Unit, onSound: (() -> Unit)?) {
+    val app = LocalContext.current.homefi
+    val player = app.player
+    val haptics = haptics()
+    val albums = remember(artist) { artist.tracks.albums() }
+    ListEntrance {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+            item(key = "header") { Column(itemMotion(0)) { ScreenHeader(artist.name, onBack = onBack, onSound = onSound) } }
+            albums.forEach { album ->
+                val source = Sources.album("", album.title)
+                item(key = "album:${album.key}") {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CoverArt(album.cover, 56.dp, icon = Icons.Rounded.Album, radius = 8.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                album.title.ifBlank { stringResource(R.string.unknown_album) },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                listOfNotNull(album.year?.toString(), stringResource(R.string.library_count, album.tracks.size)).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        FilledTonalButton(onClick = { haptics.press(); player.play(album.tracks, source = source) }) {
+                            Icon(Icons.Rounded.PlayArrow, stringResource(R.string.library_play_all))
+                        }
+                    }
+                }
+                trackItems(album.tracks, currentId) { index -> player.play(album.tracks, index, source = source) }
+            }
         }
     }
 }

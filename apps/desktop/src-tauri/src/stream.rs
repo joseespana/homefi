@@ -39,6 +39,14 @@ pub struct StreamItem {
     pub duration_ms: Option<u64>,
     #[serde(default)]
     pub explicit: bool,
+    /// Tidal ids of its artist and album (to open their pages). The frontend
+    /// sends the item whole; the engine itself doesn't read them yet.
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub artist_id: Option<String>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub album_id: Option<String>,
     /// Where it was played from (album, playlist...), for taste layers.
     #[serde(default)]
     pub source: Option<homefi_core::dsp::SourceContext>,

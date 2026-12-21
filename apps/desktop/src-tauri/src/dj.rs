@@ -255,6 +255,8 @@ async fn resolve(app: &AppHandle, source: &DjSource) -> CmdResult<(PathBuf, Stri
                 cover_url: None,
                 duration_ms: None,
                 explicit: false,
+                artist_id: None,
+                album_id: None,
                 source: None,
             };
             let path = crate::stream::fetch_or_local(app, &item).await?;

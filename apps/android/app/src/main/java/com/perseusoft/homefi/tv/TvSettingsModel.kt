@@ -17,11 +17,14 @@ import com.perseusoft.homefi.R
 import com.perseusoft.homefi.core.AlbumEditionPref
 import com.perseusoft.homefi.core.AlbumExplicitPref
 import com.perseusoft.homefi.core.AlbumSpatialPref
+import com.perseusoft.homefi.core.ArtistAlbumOrder
 import com.perseusoft.homefi.core.AudioQuality
 import com.perseusoft.homefi.core.ShareAddMode
 import com.perseusoft.homefi.core.ShareEditMode
 import com.perseusoft.homefi.core.ShareQueueOrder
 import com.perseusoft.homefi.core.ShareSkipMode
+import com.perseusoft.homefi.data.ARTIST_TOP_SONGS_ALL
+import com.perseusoft.homefi.data.ARTIST_TOP_SONGS_CHOICES
 import com.perseusoft.homefi.data.AmbientStyle
 import com.perseusoft.homefi.data.ApiCacheDefaults
 import com.perseusoft.homefi.data.StreamCacheDefaults
@@ -350,6 +353,23 @@ private val tidalRows = listOf(
         { if (it == AlbumEditionPref.ORIGINAL) R.string.album_pref_original else R.string.album_pref_remaster },
         { it.albumEdition }, { s, v -> s.copy(albumEdition = v) }, R.string.settings_album_edition_hint, enabled = { it.albumVersionsGroup },
     ),
+    enumRow(
+        "artistAlbumOrder", R.string.settings_artist_album_order, ArtistAlbumOrder.entries,
+        {
+            when (it) {
+                ArtistAlbumOrder.NEWEST_FIRST -> R.string.album_order_newest
+                ArtistAlbumOrder.OLDEST_FIRST -> R.string.album_order_oldest
+                ArtistAlbumOrder.TIDAL -> R.string.album_order_tidal
+            }
+        },
+        { it.artistAlbumOrder }, { s, v -> s.copy(artistAlbumOrder = v) },
+    ),
+    numberRow(
+        "artistTopSongs", R.string.settings_artist_top_songs, ARTIST_TOP_SONGS_CHOICES,
+        { if (it == ARTIST_TOP_SONGS_ALL) res(R.string.settings_artist_top_all) else TvLabel.Plain(it.toString()) },
+        { it.artistTopSongs }, { s, v -> s.copy(artistTopSongs = v) },
+    ),
+    switchRow("libraryArtistByAlbum", R.string.settings_library_artist_by_album, { it.libraryArtistByAlbum }, { s, v -> s.copy(libraryArtistByAlbum = v) }),
 )
 
 private val partyRows = listOf(

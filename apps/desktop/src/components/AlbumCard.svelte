@@ -9,7 +9,18 @@
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
 
-  let { hit, contained = false }: { hit: Hit; /** Long grids: off-screen cards skip layout and paint. */ contained?: boolean } = $props();
+  let {
+    hit,
+    contained = false,
+    byArtist = true,
+  }: {
+    hit: Hit;
+    /** Long grids: off-screen cards skip layout and paint. */
+    contained?: boolean;
+    /** The line under the title names the artist; off (an artist's own page) it shows the year. */
+    byArtist?: boolean;
+  } = $props();
+  const sub = $derived(byArtist ? hit.subtitle : hit.year ? String(hit.year) : hit.subtitle);
   const versions = $derived(hit.versions ?? []);
 
   function open() {
@@ -25,7 +36,7 @@
       <span class="ellipsis">{hit.title}</span>
       {#if hit.explicit}<span class="badge e" title="Explicit">E</span>{/if}
     </div>
-    <div class="s ellipsis">{hit.subtitle}</div>
+    <div class="s ellipsis">{sub}</div>
   </button>
   {#if versions.length > 1}
     <!-- a square over the cover, so the chip sits on its lower left corner -->

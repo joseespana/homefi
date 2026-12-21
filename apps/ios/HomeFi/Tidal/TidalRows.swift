@@ -273,7 +273,7 @@ struct TidalShelf: View {
                 Text(title, tableName: "Browse").font(.headline).padding(.horizontal)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 12) {
-                        ForEach(Array(hits.enumerated()), id: \.offset) { _, hit in ShelfCard(hit: hit) }
+                        ForEach(Array(hits.enumerated()), id: \.offset) { _, hit in AlbumCard(hit: hit, width: 140) }
                     }
                     .padding(.horizontal)
                 }
@@ -284,13 +284,61 @@ struct TidalShelf: View {
     }
 }
 
-/// A cover in a shelf. Albums Tidal lists several times are one card: a tap opens the default
-/// release, the "N versions" chip (or a long press) lists them all.
-private struct ShelfCard: View {
+/// Albums / EPs as a grid of covers, a few per row, so a whole discography reads at a glance
+/// (an artist page). `yearOnly`: the caption is the release year (the artist is the page's own).
+struct TidalGrid: View {
+    let title: LocalizedStringKey
+    let hits: [SearchHit]
+    var yearOnly = false
+    /// Two covers per row on a phone, like Android's artist page.
+    private let columns = [GridItem(.flexible(), spacing: 12, alignment: .top), GridItem(.flexible(), spacing: 12, alignment: .top)]
+
+    var body: some View {
+        if !hits.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title, tableName: "Browse").font(.headline)
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
+                    ForEach(Array(hits.enumerated()), id: \.offset) { _, hit in AlbumCard(hit: hit, yearOnly: yearOnly) }
+                }
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+        }
+    }
+}
+
+/// "Show all (20)" / "Show less" under a list cut short.
+struct ShowAllRow: View {
+    let total: Int
+    @Binding var expanded: Bool
+
+    var body: some View {
+        Button {
+            Haptics.tap()
+            withAnimation(.snappy) { expanded.toggle() }
+        } label: {
+            Group {
+                if expanded { Text("Show less", tableName: "Browse") } else { Text("Show all (\(total))", tableName: "Browse") }
+            }
+            .font(.subheadline.weight(.semibold))
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderless)
+        .listRowSeparator(.hidden)
+    }
+}
+
+/// An album cover card. Albums Tidal lists several times are one card: a tap opens the default
+/// release, the "N versions" chip (or a long press) lists them all. `width` nil: as wide as its
+/// grid column.
+private struct AlbumCard: View {
     @Environment(TidalStore.self) private var tidal
     let hit: SearchHit
+    var width: CGFloat?
+    var yearOnly = false
     @State private var picker = false
-    private let width: CGFloat = 140
 
     var body: some View {
         let hasVersions = hit.versions.count > 1
@@ -300,7 +348,7 @@ private struct ShelfCard: View {
                     Haptics.tap()
                     tidal.browser.open(hit)
                 } label: {
-                    TidalCover(url: hit.coverUrl, size: width, kind: hit.kind, radius: 10)
+                    cover
                 }
                 .buttonStyle(.plain)
                 if hasVersions {
@@ -311,9 +359,10 @@ private struct ShelfCard: View {
                 Text(hit.title).font(.subheadline).lineLimit(2)
                 if hit.explicit { QualityBadge("E").padding(.top, 1) }
             }
-            Text(hit.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
         .frame(width: width, alignment: .leading)
+        .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
         .contextMenu {
             if hasVersions {
                 Button { picker = true } label: { Text("Other versions", tableName: "Browse") }
@@ -322,6 +371,25 @@ private struct ShelfCard: View {
         .sheet(isPresented: $picker) {
             AlbumVersionsSheet(title: hit.title, versions: hit.versions, current: nil)
         }
+    }
+
+    @ViewBuilder private var cover: some View {
+        if let width {
+            TidalCover(url: hit.coverUrl, size: width, kind: hit.kind, radius: 10)
+        } else {
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    GeometryReader { geo in
+                        TidalCover(url: hit.coverUrl, size: geo.size.width, kind: hit.kind, radius: 10)
+                    }
+                }
+        }
+    }
+
+    private var caption: String {
+        if yearOnly, let year = hit.year { return String(year) }
+        return hit.subtitle
     }
 }
 

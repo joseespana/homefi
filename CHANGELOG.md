@@ -7,6 +7,23 @@ the core library and the Android app.
 
 ## [Unreleased]
 
+### Added
+
+- Go to the artist or the album from the player, on the computer, the phone, the TV and the iPhone: "Go to
+  artist" and "Go to album" in the player (two buttons on the TV), and tapping the artist or album name opens it
+  (Settings can turn the names off). A TIDAL song opens its TIDAL page; a song from your library opens the
+  library's artist or album.
+- Artist pages in sections: the top songs (5 at first, "Show all"), the albums in a grid with their year, newest
+  first (Settings can change the order), EPs and singles apart, and "Appears on". On the computer the albums and
+  singles used to be mixed in one list without the top songs.
+- Library: an artist's songs are grouped by album, each with its cover, year and a Play button for the whole
+  album (Settings can bring back the plain list).
+
+### Fixed
+
+- Security: updated `serde_json`, which had three known flaws.
+- Rides: swapping a song keeps to what you asked. If you wrote something like "polish music", the new song comes from what the AI proposed or from a search with your words, never from a general hits search or any song in your library that only matches the tempo.
+
 ## [1.5.23] - 2026-12-02
 
 

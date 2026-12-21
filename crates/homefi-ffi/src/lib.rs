@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use homefi_core::api::{all_pages, pages_up_to, ArtistAlbumsFilter};
+use homefi_core::api::all_pages;
 use homefi_core::catalog;
 use homefi_core::config::{Config, MediaFilter};
 use homefi_core::download::{self, DownloadOptions, Downloader, Observer};
@@ -259,6 +259,15 @@ pub struct SearchHit {
     /// Empty for everything else, and for albums Tidal lists once.
     #[uniffi(default = [])]
     pub versions: Vec<AlbumVersionHit>,
+    /// Tidal id of the main artist (tracks, albums, videos).
+    #[uniffi(default = None)]
+    pub artist_id: Option<String>,
+    /// Tidal id of the album (tracks: the one they are on; albums: their own).
+    #[uniffi(default = None)]
+    pub album_id: Option<String>,
+    /// Release year (albums).
+    #[uniffi(default = None)]
+    pub year: Option<u32>,
 }
 
 #[derive(uniffi::Record)]
@@ -286,6 +295,9 @@ impl From<catalog::Hit> for SearchHit {
             duration_ms: h.duration_ms,
             isrc: h.isrc,
             versions: h.versions.into_iter().map(AlbumVersionHit::from).collect(),
+            artist_id: h.artist_id,
+            album_id: h.album_id,
+            year: h.year,
         }
     }
 }
@@ -310,10 +322,33 @@ fn image_url(uid: Option<&str>, size: u32) -> Option<String> {
     uid.filter(|u| !u.is_empty()).map(|u| Cover::new(u, size).url)
 }
 
-/// Top tracks shown on an artist page.
-const ARTIST_TOP_TRACKS: usize = 20;
-/// Albums and EPs / singles shown on an artist page (each).
-const ARTIST_ALBUMS: usize = 50;
+/// Order of the albums on an artist page.
+#[derive(Debug, Clone, Copy, uniffi::Enum)]
+pub enum ArtistAlbumOrder {
+    NewestFirst,
+    OldestFirst,
+    /// As Tidal lists them.
+    Tidal,
+}
+
+impl From<ArtistAlbumOrder> for catalog::AlbumOrder {
+    fn from(o: ArtistAlbumOrder) -> Self {
+        match o {
+            ArtistAlbumOrder::NewestFirst => Self::NewestFirst,
+            ArtistAlbumOrder::OldestFirst => Self::OldestFirst,
+            ArtistAlbumOrder::Tidal => Self::Tidal,
+        }
+    }
+}
+
+/// Artist and album of a track, to open their pages.
+#[derive(uniffi::Record)]
+pub struct TrackLinks {
+    pub artist_id: Option<String>,
+    pub artist: String,
+    pub album_id: Option<String>,
+    pub album: String,
+}
 
 #[derive(uniffi::Record)]
 pub struct ArtistPage {
@@ -323,10 +358,13 @@ pub struct ArtistPage {
     pub picture_url: Option<String>,
     /// Most popular first (up to 20).
     pub top_tracks: Vec<SearchHit>,
-    /// Up to 50, as Tidal orders them.
+    /// Up to 50, in the requested order; each has its `year`.
     pub albums: Vec<SearchHit>,
-    /// Up to 50.
+    /// Up to 50, same order.
     pub eps_and_singles: Vec<SearchHit>,
+    /// "Appears on": compilations and other artists' releases, up to 50.
+    #[uniffi(default = [])]
+    pub compilations: Vec<SearchHit>,
 }
 
 #[derive(uniffi::Record)]
@@ -764,24 +802,32 @@ impl HomefiEngine {
 
     // ------------------------------------------------------------- browsing
 
-    /// Artist header, top tracks, albums and EPs / singles.
-    pub async fn artist_page(self: Arc<Self>, id: String) -> Result<ArtistPage> {
+    /// Artist header, top tracks, albums, EPs / singles and appearances,
+    /// the album lists in `order`.
+    pub async fn artist_page(self: Arc<Self>, id: String, order: ArtistAlbumOrder) -> Result<ArtistPage> {
         crate::runtime::run(async move {
             let api = self.session.api()?;
-            let (artist, top, albums, singles) = tokio::try_join!(
-                api.artist(&id),
-                pages_up_to(ARTIST_TOP_TRACKS, |o| api.artist_top_tracks(&id, o)),
-                pages_up_to(ARTIST_ALBUMS, |o| api.artist_albums(&id, o, ArtistAlbumsFilter::Albums)),
-                pages_up_to(ARTIST_ALBUMS, |o| api.artist_albums(&id, o, ArtistAlbumsFilter::EpsAndSingles)),
-            )?;
+            let g = self.grouping();
+            let v = catalog::artist_view(&api, &id, order.into(), &g.prefs, g.lang).await?;
             Ok(ArtistPage {
-                id: artist.id.to_string(),
-                picture_url: image_url(artist.picture.as_deref(), 750),
-                name: artist.name,
-                top_tracks: top.iter().map(|t| catalog::track_hit(t).into()).collect(),
-                albums: self.album_cards(&albums),
-                eps_and_singles: self.album_cards(&singles),
+                id: v.header.id,
+                name: v.header.title,
+                picture_url: v.picture_url,
+                top_tracks: hits(v.top_tracks),
+                albums: hits(v.albums),
+                eps_and_singles: hits(v.eps_and_singles),
+                compilations: hits(v.compilations),
             })
+        })
+        .await
+    }
+
+    /// Artist and album of a track by its Tidal id, for items without them.
+    pub async fn track_links(self: Arc<Self>, track_id: String) -> Result<TrackLinks> {
+        crate::runtime::run(async move {
+            let api = self.session.api()?;
+            let l = catalog::track_links(&api, &track_id).await?;
+            Ok(TrackLinks { artist_id: l.artist_id, artist: l.artist, album_id: l.album_id, album: l.album })
         })
         .await
     }

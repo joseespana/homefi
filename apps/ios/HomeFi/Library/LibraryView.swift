@@ -11,9 +11,11 @@ struct LibraryView: View {
     enum Section: CaseIterable { case songs, albums, artists, playlists }
 
     var body: some View {
-        NavigationStack {
+        @Bindable var model = model
+        NavigationStack(path: $model.libraryPath) {
             list
             .navigationTitle("Library")
+            .navigationDestination(for: LibraryRoute.self) { route in LibraryPage(route: route) }
             .toolbar {
                 SettingsButton()
                 if !library.tracks.isEmpty {
@@ -66,9 +68,7 @@ struct LibraryView: View {
                 }
             case .albums:
                 ForEach(library.albums) { album in
-                    NavigationLink {
-                        TrackList(title: album.title, tracks: album.tracks)
-                    } label: {
+                    NavigationLink(value: LibraryRoute.album(album.id)) {
                         HStack(spacing: 12) {
                             LocalCover(path: album.tracks[0].path, size: 52)
                             VStack(alignment: .leading) {
@@ -80,11 +80,96 @@ struct LibraryView: View {
                 }
             case .artists:
                 ForEach(library.artists, id: \.name) { artist in
-                    NavigationLink(artist.name) { TrackList(title: artist.name, tracks: artist.tracks) }
+                    NavigationLink(artist.name, value: LibraryRoute.artist(artist.name))
                 }
             }
         }
         .listStyle(.plain)
+    }
+}
+
+/// An artist or album of the library, looked up again by name / key (the library may have changed,
+/// or the player opened it). An artist shows album by album unless `library_artist_by_album` is off.
+private struct LibraryPage: View {
+    @Environment(LibraryStore.self) private var library
+    @Environment(TidalStore.self) private var tidal
+    let route: LibraryRoute
+
+    var body: some View {
+        switch route {
+        case .album(let key):
+            if let album = library.album(key: key) {
+                TrackList(title: album.title, tracks: album.tracks)
+            } else {
+                NotInLibrary()
+            }
+        case .artist(let name):
+            if tidal.prefs.libraryArtistByAlbum {
+                let albums = library.albums(byArtist: name)
+                if albums.isEmpty { NotInLibrary() } else { ArtistAlbums(name: name, albums: albums) }
+            } else {
+                let tracks = library.tracks(byArtist: name)
+                if tracks.isEmpty { NotInLibrary() } else { TrackList(title: name, tracks: tracks) }
+            }
+        }
+    }
+}
+
+/// A library artist, one section per album (cover, title, year, Play) with its songs by disc and track.
+private struct ArtistAlbums: View {
+    @Environment(PlayerController.self) private var player
+    let name: String
+    let albums: [LibraryStore.Album]
+
+    var body: some View {
+        let all = albums.flatMap(\.tracks).map(PlayItem.init)
+        List {
+            ForEach(albums) { album in
+                let items = album.tracks.map(PlayItem.init)
+                Section {
+                    ForEach(Array(album.tracks.enumerated()), id: \.element.path) { i, t in
+                        TrackRow(track: t).contentShape(Rectangle())
+                            .onTapGesture { player.play(items, at: i) }
+                            .contextMenu { QueueButtons(items: [items[i]]) }
+                    }
+                } header: {
+                    AlbumHeader(album: album) { player.play(items) }
+                }
+            }
+        }
+        .listStyle(.plain)
+        .navigationTitle(name)
+        .toolbar {
+            Button("Play", systemImage: "play.fill") { player.play(all) }
+        }
+    }
+}
+
+private struct AlbumHeader: View {
+    let album: LibraryStore.Album
+    let play: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            LocalCover(path: album.tracks[0].path, size: 44)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(album.title.isEmpty ? String(localized: "Unknown album") : album.title)
+                    .font(.headline).foregroundStyle(.primary).lineLimit(1)
+                if let year = album.year { Text(verbatim: String(year)).font(.caption).foregroundStyle(.secondary) }
+            }
+            Spacer(minLength: 0)
+            Button("Play", systemImage: "play.circle.fill", action: play)
+                .labelStyle(.iconOnly).font(.title2)
+        }
+        .textCase(nil)
+        .padding(.vertical, 4)
+    }
+}
+
+private struct NotInLibrary: View {
+    var body: some View {
+        ContentUnavailableView("Not in your library", systemImage: "music.note.list",
+                               description: Text("It was moved or deleted. Pull down in Library to scan again."))
     }
 }
 

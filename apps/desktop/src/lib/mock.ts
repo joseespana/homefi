@@ -11,7 +11,7 @@ import { whatsNewMock } from "./mock-whats-new";
 import { soundMock } from "./mock-sound";
 import { spendMock } from "./mock-spending";
 import { METALLICA_ID, findVersion, metallicaCards } from "./mock-versions";
-import type { AlbumVersionPrefs, Hit } from "./api";
+import type { AlbumVersionPrefs, ArtistPagePrefs, Hit } from "./api";
 import type { CrossfadeSettings, OutputOptions } from "./api";
 
 const url = new URLSearchParams(location.search);
@@ -19,6 +19,7 @@ const url = new URLSearchParams(location.search);
 let account: { userId: string; countryCode: string } | null = url.has("signedout") ? null : { userId: "12345", countryCode: "US" };
 let polls = 0;
 // ?terms: the personal-use notice not accepted yet (signed in: the upgrade dialog; ?signedout too: the login gate)
+let artistPage: ArtistPagePrefs = { album_order: "newest_first", top_songs: 5 };
 let albumVersions: AlbumVersionPrefs = { group: !url.has("ungrouped"), explicit: "explicit", spatial: "stereo", edition: "original" };
 // playback: crossfade (?crossfade turns it on) and surround output
 let crossfadeMock: CrossfadeSettings = { mode: url.has("crossfade") ? "on" : "off", seconds: 6, curve: "equalPower", smart: true, skipAlbumRuns: true, onManualSkip: true, manualSeconds: 1.5, minTrackSeconds: 0, lowPowerFallback: true };
@@ -524,8 +525,8 @@ const handlers: Record<string, (args: any) => unknown> = {
   crossfade_set: ({ crossfade }: { crossfade: CrossfadeSettings }) => ((crossfadeMock = { ...crossfade, seconds: Math.min(12, Math.max(1, crossfade.seconds)) }), crossfadeMock),
   output_options_get: () => outputMock,
   output_options_set: ({ options }: { options: OutputOptions }) => ((outputMock = options), outputMock),
-  get_settings: () => ({ download_dir: "~/Music/homefi", library_dirs: ["~/Music"], quality: "max", embed_cover: true, embed_lyrics: false, skip_existing: true, volume: 0.72, output_device: null, room: { signal_chain: url.get("signal") !== "off", signal_style: (url.get("signal") === "detailed" ? "detailed" : "compact") as "compact", signal_animate: !url.has("still"), vu_meters: true, visualizer: true, halo: true, mascot: true, mascot_style: url.get("style") ?? "auto", mascot_dance: url.get("dance") ?? "auto", mascot_specials: (url.get("specials") ?? "sometimes") as "sometimes", mascot_limbs: "white", mascot_turns: (url.get("turns") ?? "all") as "all", mascot_size: Number(url.get("size") ?? 0), mascot_free: new URLSearchParams(location.search).has("float"), mascot_x: 0.85, mascot_y: 0.75, mascot_everywhere: false, mascot_hold: "menu" as const, mascot_dance_button: !url.has("nodancebtn"), mascot_temper: "normal", mascot_hair: (url.get("hair") ?? "auto") as "auto", mascot_follow_beat: !url.has("freebeat"), mascot_headbang: (url.get("bang") ?? "normal") as "normal", album_colors: true, layout: (url.get("layout") ?? "classic") as "classic", layout_everywhere: !url.has("roomonly"), immersive_shade: (url.get("shade") ?? "auto") as "auto", lyrics_mode: (url.get("lyrics") === "karaoke" ? "karaoke" : "normal") as "normal", lyrics_size: (url.get("lyricsize") ?? "medium") as "medium", lyrics_auto_open: url.has("lyrics"), lyrics_mascot: !url.has("nosinger"), lyrics_offset_ms: 0, motion: (url.get("motion") ?? "auto") as "auto", settings_width: (url.get("swidth") === "wide" ? "wide" : "comfortable") as "comfortable", player_buttons: (url.get("buttons") === "bottom" ? "bottom" : "top") as "top", side_player: !url.has("noside") }, theme: (new URLSearchParams(location.search).get("theme") ?? "system") as "system", recent_folders: [], progress_style: "wavy", progress_thickness: "medium", progress_animated: true, lazy_lists: !url.has("whole"), api_cache_mb: 200, stream_cache_days: 7, resume_playback: true, share: shareSettings, ai: aiSettings, eq: eqMock.settings(), eq_presets: eqPresets, eq_ui: eqUi, album_versions: albumVersions, crossfade: crossfadeMock, output: outputMock, updates: { auto_check: true, prereleases: false, install: "ask" as const, whats_new: true }, mini: { lyrics: url.has("minilyrics"), mascot: url.has("minimascot") }, last_seen_version: null, ...soundMock.settings(), ...playlistsMock.settings(), ...discMock.settings(), ...djMock.settings(), ...exerciseMock.settings(), ...terms }),
-  set_settings: ({ settings }) => (settings.eq && eqMock.set(settings.eq), soundMock.setSettings(settings), (settings = { ...settings, ...playlistsMock.setSettings(settings), ...discMock.setSettings(settings), ...djMock.setSettings(settings), ...exerciseMock.setSettings(settings) }), (state = { ...state, ...flagsFor(state.stream?.device ?? "WH-1000XM5") }), (aiSettings = settings.ai ?? aiSettings), (eqPresets = settings.eq_presets ?? eqPresets), (eqUi = settings.eq_ui ?? eqUi), (albumVersions = settings.album_versions ?? albumVersions), (crossfadeMock = settings.crossfade ?? crossfadeMock), (outputMock = settings.output ?? outputMock), (terms = { tidal_terms_accepted: settings.tidal_terms_accepted, tidal_terms_accepted_at: settings.tidal_terms_accepted_at }), emit("settings", settings), settings),
+  get_settings: () => ({ download_dir: "~/Music/homefi", library_dirs: ["~/Music"], quality: "max", embed_cover: true, embed_lyrics: false, skip_existing: true, volume: 0.72, output_device: null, room: { signal_chain: url.get("signal") !== "off", signal_style: (url.get("signal") === "detailed" ? "detailed" : "compact") as "compact", signal_animate: !url.has("still"), vu_meters: true, visualizer: true, halo: true, mascot: true, mascot_style: url.get("style") ?? "auto", mascot_dance: url.get("dance") ?? "auto", mascot_specials: (url.get("specials") ?? "sometimes") as "sometimes", mascot_limbs: "white", mascot_turns: (url.get("turns") ?? "all") as "all", mascot_size: Number(url.get("size") ?? 0), mascot_free: new URLSearchParams(location.search).has("float"), mascot_x: 0.85, mascot_y: 0.75, mascot_everywhere: false, mascot_hold: "menu" as const, mascot_dance_button: !url.has("nodancebtn"), mascot_temper: "normal", mascot_hair: (url.get("hair") ?? "auto") as "auto", mascot_follow_beat: !url.has("freebeat"), mascot_headbang: (url.get("bang") ?? "normal") as "normal", album_colors: true, layout: (url.get("layout") ?? "classic") as "classic", layout_everywhere: !url.has("roomonly"), immersive_shade: (url.get("shade") ?? "auto") as "auto", lyrics_mode: (url.get("lyrics") === "karaoke" ? "karaoke" : "normal") as "normal", lyrics_size: (url.get("lyricsize") ?? "medium") as "medium", lyrics_auto_open: url.has("lyrics"), lyrics_mascot: !url.has("nosinger"), lyrics_offset_ms: 0, motion: (url.get("motion") ?? "auto") as "auto", settings_width: (url.get("swidth") === "wide" ? "wide" : "comfortable") as "comfortable", player_buttons: (url.get("buttons") === "bottom" ? "bottom" : "top") as "top", side_player: !url.has("noside") }, theme: (new URLSearchParams(location.search).get("theme") ?? "system") as "system", recent_folders: [], progress_style: "wavy", progress_thickness: "medium", progress_animated: true, lazy_lists: !url.has("whole"), api_cache_mb: 200, stream_cache_days: 7, resume_playback: true, share: shareSettings, ai: aiSettings, eq: eqMock.settings(), eq_presets: eqPresets, eq_ui: eqUi, album_versions: albumVersions, artist_page: artistPage, player_links: !url.has("nolinks"), library_artist_by_album: !url.has("flatartist"), crossfade: crossfadeMock, output: outputMock, updates: { auto_check: true, prereleases: false, install: "ask" as const, whats_new: true }, mini: { lyrics: url.has("minilyrics"), mascot: url.has("minimascot") }, last_seen_version: null, ...soundMock.settings(), ...playlistsMock.settings(), ...discMock.settings(), ...djMock.settings(), ...exerciseMock.settings(), ...terms }),
+  set_settings: ({ settings }) => (settings.eq && eqMock.set(settings.eq), soundMock.setSettings(settings), (settings = { ...settings, ...playlistsMock.setSettings(settings), ...discMock.setSettings(settings), ...djMock.setSettings(settings), ...exerciseMock.setSettings(settings) }), (state = { ...state, ...flagsFor(state.stream?.device ?? "WH-1000XM5") }), (aiSettings = settings.ai ?? aiSettings), (eqPresets = settings.eq_presets ?? eqPresets), (eqUi = settings.eq_ui ?? eqUi), (albumVersions = settings.album_versions ?? albumVersions), (artistPage = settings.artist_page ?? artistPage), (crossfadeMock = settings.crossfade ?? crossfadeMock), (outputMock = settings.output ?? outputMock), (terms = { tidal_terms_accepted: settings.tidal_terms_accepted, tidal_terms_accepted_at: settings.tidal_terms_accepted_at }), emit("settings", settings), settings),
   // ?nolyrics: none (an instrumental); ?plainlyrics: not synced; ?lyricserror: Tidal fails; ?lyricswait: never answers
   lyrics: async () => {
     if (url.has("lyricswait")) await new Promise(() => {});
@@ -562,7 +563,9 @@ const handlers: Record<string, (args: any) => unknown> = {
     // Metallica: an artist page with albums Tidal lists two to five times
     if (kind === "artist" && id === METALLICA_ID) {
       const header = { kind, id, title: "Metallica", subtitle: "Artist", artist: "Metallica", album: "", cover_url: coverSvg("x#4"), explicit: false, quality: null, isrc: null, duration_ms: null };
-      return { header, owned: false, description: null, albums: mockCards(), tracks: [], total: 0, duration_ms: null, next_offset: null };
+      const { albums, eps, compilations } = metallicaSections();
+      const top_tracks = Array.from({ length: 20 }, (_, i) => mockHit("track", i + 7000, { title: metallicaTop[i % metallicaTop.length] + (i >= metallicaTop.length ? " (Live)" : ""), subtitle: "Metallica", artist: "Metallica", album: "Master of Puppets", artist_id: METALLICA_ID, album_id: "186460809" }));
+      return { header, owned: false, description: null, albums, top_tracks, eps_and_singles: eps, compilations, tracks: [], total: 0, duration_ms: null, next_offset: null };
     }
     const found = findVersion(id);
     const all = detailTracks(id);
@@ -571,6 +574,10 @@ const handlers: Record<string, (args: any) => unknown> = {
       ? { ...found.card, id, title: found.version?.title ?? found.card.title, explicit: found.version?.explicit ?? found.card.explicit, quality: found.version?.quality ?? found.card.quality, cover_url: mockCover(found.card), versions: undefined }
       : { kind, id, title: id === "1" ? "Every song, ever" : `Mock ${kind} ${id}`, subtitle: `${all.length} tracks`, artist: "", album: "", cover_url: coverSvg(`x#${(Number(id) * 47) % 360}`), explicit: false, quality: null, isrc: null, duration_ms: null };
     return page.then((p) => ({ header, owned: kind === "playlist" && id === "1", description: "A long mocked list to try loading as you scroll.", albums: [], tracks: p.items, total: p.total, duration_ms: all.length * 215_000, next_offset: p.next_offset }));
+  },
+  tidal_track_links: async ({ id }) => {
+    await new Promise((r) => setTimeout(r, 500));
+    return { artist_id: METALLICA_ID, artist: "Metallica", album_id: "186460809", album: `Mock album of ${id}` };
   },
   tidal_detail_page: ({ id, offset, rest }) => mockPage(detailTracks(id), offset, rest, 100),
   tidal_library_stream: ({ kind, offset, load, onPage }) => mockStream(libraryItems(kind), offset, 50, load, onPage),
@@ -591,6 +598,23 @@ const handlers: Record<string, (args: any) => unknown> = {
     return found?.card.versions?.map((v) => ({ ...v, cover_url: mockCover(found.card) })) ?? [];
   },
 };
+
+// ---------------------------------------------------------------- artist page
+const metallicaTop = ["Enter Sandman", "Nothing Else Matters", "One", "Master of Puppets", "The Unforgiven", "Fade to Black", "For Whom the Bell Tolls", "Sad but True", "Battery", "Fuel"];
+const yearOf = (c: Hit) => Number(/(\d{4})$/.exec(c.subtitle)?.[1]) || undefined;
+/** Metallica's cards as the artist page shows them: ids and year, newest first, split in sections. */
+function metallicaSections() {
+  const cards = mockCards()
+    .map((c) => ({ ...c, album_id: c.id, artist_id: c.artist === "Metallica" ? METALLICA_ID : undefined, year: yearOf(c) }));
+  if (artistPage.album_order !== "tidal") cards.sort((a, b) => (artistPage.album_order === "oldest_first" ? 1 : -1) * ((a.year ?? 0) - (b.year ?? 0)));
+  const isEp = (c: Hit) => c.title.endsWith("EP") || c.year === 2026;
+  const isOther = (c: Hit) => c.artist !== "Metallica" || ["197139317", "315966513"].includes(c.id);
+  return {
+    albums: cards.filter((c) => !isEp(c) && !isOther(c)),
+    eps: cards.filter((c) => isEp(c) && !isOther(c)),
+    compilations: cards.filter(isOther),
+  };
+}
 
 // ---------------------------------------------------------------- album versions
 // every release of an album shares its cover (as on Tidal)

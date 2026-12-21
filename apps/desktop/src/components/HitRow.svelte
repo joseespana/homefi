@@ -107,7 +107,14 @@
 
   function queueMenu(e: MouseEvent) {
     if (hit.versions && hit.versions.length > 1) return app.openVersions(e, hit.title, hit.versions);
-    if (hit.kind === "track") app.openQueueMenu(e, hit.title, (next) => app.queueHits([hit], hit.title, next), { kind: "track", id: hit.id, name: hit.title }, { title: hit.title, artist: hit.artist ?? hit.subtitle, album: hit.album });
+    if (hit.kind === "track") app.openQueueMenu(e, hit.title, (next) => app.queueHits([hit], hit.title, next), { kind: "track", id: hit.id, name: hit.title }, { title: hit.title, artist: hit.artist ?? hit.subtitle, album: hit.album }, {
+      artist: hit.artist_id ? () => openPage("artist", hit.artist_id!) : undefined,
+      album: hit.album_id ? () => openPage("album", hit.album_id!) : undefined,
+    });
+  }
+
+  function openPage(kind: "artist" | "album", id: string) {
+    app.view = { name: "tidal-item", kind, id, back: app.view };
   }
 
   function open() {

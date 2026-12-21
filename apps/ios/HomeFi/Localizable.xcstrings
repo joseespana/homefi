@@ -281,6 +281,16 @@
         }
       }
     },
+    "It was moved or deleted. Pull down in Library to scan again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se movió o se borró. Desliza hacia abajo en Biblioteca para buscar de nuevo."
+          }
+        }
+      }
+    },
     "Keep them for": {
       "localizations": {
         "es": {
@@ -347,6 +357,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Todavía no hay música"
+          }
+        }
+      }
+    },
+    "Not in your library": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No está en tu biblioteca"
           }
         }
       }
@@ -427,6 +447,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reproducir a continuación"
+          }
+        }
+      }
+    },
+    "Player": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproductor"
           }
         }
       }
@@ -647,6 +677,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Girar de lado"
+          }
+        }
+      }
+    },
+    "Unknown album": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Álbum desconocido"
           }
         }
       }
@@ -1167,16 +1207,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Siempre de frente"
-          }
-        }
-      }
-    },
-    "Player": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reproductor"
           }
         }
       }

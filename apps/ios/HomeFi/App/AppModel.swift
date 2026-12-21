@@ -40,6 +40,9 @@ final class AppModel {
     /// The Settings sheet (the gear on Home and Library).
     var settingsOpen = false
 
+    /// The Library tab's page stack (its `NavigationStack` path), so the player can open an artist or album there.
+    var libraryPath: [LibraryRoute] = []
+
     /// Whether the bar shows Train (Android hides the tab with `show_entry`).
     var trainTabVisible: Bool { exerciseSettings.settings.showEntry }
 
@@ -70,6 +73,18 @@ final class AppModel {
         ride = RideSession(engine: engine, player: player, library: library, notes: notes,
                            settings: exerciseSettings, rides: rides, ai: ai, spend: spend, downloads: downloads)
         Task { [library] in await library.scan() }
+    }
+
+    /// Shows a Tidal page on the Search tab (the player's "Go to artist / album").
+    func openTidal(_ route: TidalRoute) {
+        tab = .search
+        if tidal.browser.path.last != route { tidal.browser.path.append(route) }
+    }
+
+    /// Shows an artist or album of the library on the Library tab.
+    func openLibrary(_ route: LibraryRoute) {
+        tab = .library
+        if libraryPath.last != route { libraryPath.append(route) }
     }
 }
 

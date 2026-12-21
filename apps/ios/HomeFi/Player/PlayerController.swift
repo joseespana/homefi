@@ -21,6 +21,24 @@ struct PlayItem: Identifiable, Equatable {
     /// `FLAC · 24-bit / 96 kHz`, `Lossless`, ...
     let quality: String?
     let coverURL: URL?
+    /// Tidal ids of the song's main artist and album, for "Go to artist / album". Only songs that
+    /// come from a Tidal list carry them; the player asks the core (`trackLinks`) for the rest.
+    let artistId: String?
+    let albumId: String?
+
+    init(source: Source, title: String, artist: String, album: String, genre: String, durationMs: UInt64?,
+         quality: String?, coverURL: URL?, artistId: String? = nil, albumId: String? = nil) {
+        self.source = source
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.genre = genre
+        self.durationMs = durationMs
+        self.quality = quality
+        self.coverURL = coverURL
+        self.artistId = artistId
+        self.albumId = albumId
+    }
 
     static func == (a: PlayItem, b: PlayItem) -> Bool { a.id == b.id }
 
@@ -62,7 +80,8 @@ extension PlayItem {
 
     init(_ h: SearchHit) {
         self.init(source: .tidal(h.id), title: h.title, artist: h.artist, album: h.album, genre: "",
-                  durationMs: h.durationMs, quality: h.quality, coverURL: h.coverUrl.flatMap(URL.init(string:)))
+                  durationMs: h.durationMs, quality: h.quality, coverURL: h.coverUrl.flatMap(URL.init(string:)),
+                  artistId: h.artistId, albumId: h.albumId)
     }
 }
 

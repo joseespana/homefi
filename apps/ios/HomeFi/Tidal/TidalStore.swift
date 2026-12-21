@@ -39,6 +39,7 @@ final class TidalStore {
         browser = TidalBrowser(engine: engine, prefs: prefs)
         account = engine?.account()
         prefs.onAlbumVersionsChanged = { [browser] in browser.albumVersionsChanged() }
+        prefs.onArtistOrderChanged = { [browser] in browser.artistOrderChanged() }
     }
 
     /// "I understand and accept": remembered with its version and time, like Android's `acceptTerms()`.

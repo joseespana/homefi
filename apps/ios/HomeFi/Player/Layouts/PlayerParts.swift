@@ -110,7 +110,7 @@ struct TrackChange<Content: View>: View {
 
 // MARK: - info
 
-/// Title, artist · album, then where it plays from and its quality on one line.
+/// Title, artist · album (each opens its page), then where it plays from and its quality on one line.
 struct PlayerInfo: View {
     @Environment(PlayerController.self) private var player
     @Environment(\.playerCompact) private var compact
@@ -125,8 +125,8 @@ struct PlayerInfo: View {
                     Text(shown?.title ?? "")
                         .font(.system(size: large && !compact ? 26 : (compact && !large ? 18 : 22), weight: .bold))
                         .lineLimit(1).minimumScaleFactor(0.75)
-                    Text([shown?.artist ?? "", shown?.album ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    PlayerNames(artist: shown?.artist ?? "", album: shown?.album ?? "")
+                        .font(.subheadline).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
             }

@@ -16,7 +16,7 @@ use super::bpm::{ladder, Tolerance};
 use super::builder::{
     add_library, add_proposals, add_searches, analyze_unknowns, cut_ms, entry_keys, fame_weights, known_artists,
     memory_key, plan_song, search_queries, select_rung, widen_words, BuildContext, BuildMemory, Judge, Pick,
-    PlannedSong, Pool, Progress, RideBuilt, RideProgress,
+    PlannedSong, Pool, Progress, Query, RideBuilt, RideProgress,
 };
 use super::model::{MusicWish, Popularity, RideRequest, Segment, Workout};
 use super::presets::beginner_caps;
@@ -89,6 +89,8 @@ impl SwapJudge<'_> {
             origin: &[0],
             analyze_strangers: self.wish.taste.popularity != Popularity::Hits || !asked_any,
             strict_length: true,
+            // the rider's words ("polish music") hold for every song of the ride, the swapped one too
+            words_only: !self.wish.sentence.trim().is_empty(),
         }
     }
 }
@@ -112,6 +114,11 @@ fn pick_from(
         }
     }
     picks[0]
+}
+
+/// The swap's searches: only the ones that carry the rider's words (all of them when there are none).
+fn word_queries(wish: &MusicWish) -> Vec<Query> {
+    search_queries(wish, widen_words(wish.taste.popularity)).into_iter().filter(|q| q.with_words).collect()
 }
 
 async fn swap_inner(
@@ -213,7 +220,7 @@ async fn swap_inner(
         if !ai_gave {
             if let Some(api) = api {
                 progress(RideProgress::Searching { with_ai: false });
-                let queries = search_queries(&wish, widen_words(wish.taste.popularity));
+                let queries = word_queries(&wish);
                 add_searches(&mut pool, api, ctx.library, prefer_library, queries).await;
                 searched = true;
             }
@@ -234,7 +241,7 @@ async fn swap_inner(
         pick = pick_from(&pool, &probe, &tolerance, &judge, true);
         if pick.is_none() && !searched {
             if let Some(api) = api {
-                let queries = search_queries(&wish, widen_words(wish.taste.popularity));
+                let queries = word_queries(&wish);
                 add_searches(&mut pool, api, ctx.library, prefer_library, queries).await;
                 analyze_unknowns(&mut pool, &probe, ctx.analyzer, &mut budget, &judge, progress).await;
                 pick = pick_from(&pool, &probe, &tolerance, &judge, true);

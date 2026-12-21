@@ -52,6 +52,9 @@ data class NowPlaying(
     val quality: String?,
     /** Genre tag, if the file or stream has one (the mascot dances to it). */
     val genre: String? = null,
+    /** Tidal artist / album ids when the item carries them (null for files and restored queues). */
+    val artistId: String? = null,
+    val albumId: String? = null,
 )
 
 data class PlayerUiState(
@@ -337,6 +340,8 @@ class PlayerController(private val context: Context, private val trackLookup: (S
                 artworkUri = metadata.artworkUri?.toString(),
                 quality = track?.quality ?: streamQuality(c),
                 genre = metadata.genre?.toString()?.ifBlank { null } ?: track?.genre?.ifBlank { null },
+                artistId = it.tidalArtistId,
+                albumId = it.tidalAlbumId,
             )
         }
         _state.update {

@@ -3,6 +3,7 @@
   import { api, formatTime, khz, outputIcon, type Repeat } from "../lib/api";
   import { share } from "../lib/share.svelte";
   import { shownSource as src } from "../lib/source.svelte";
+  import { goto } from "../lib/goto.svelte";
   import { app } from "../lib/state.svelte";
   import { visual } from "../lib/visual.svelte";
   import Cover from "./Cover.svelte";
@@ -86,7 +87,7 @@
 
 <footer class="deck">
   <div class="left">
-    <button class="now" onclick={() => (src.remote ? share.open() : (app.view = { name: "room" }))} disabled={!track} aria-label={src.remote ? "Open the room" : "Open the listening room"}>
+    <button class="now" oncontextmenu={(e) => !src.remote && goto.openMenu(e)} onclick={() => (src.remote ? share.open() : (app.view = { name: "room" }))} disabled={!track} aria-label={src.remote ? "Open the room" : "Open the listening room"}>
       {#if track}
         <Cover path={track.path} size={58} radius={10} />
         {#key track.path}

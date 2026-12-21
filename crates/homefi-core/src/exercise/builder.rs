@@ -245,12 +245,26 @@ pub(super) struct Candidate {
     popularity: Option<u8>,
     /// The audio was read already (whatever came of it): never twice.
     analyzed: bool,
+    /// Found by a search that left the rider's words out ("pop hits" for "pop" + "polish music", the whole
+    /// library for no genre): a swap does not take it when the rider wrote words (see [`Judge::words_only`]).
+    words_left_out: bool,
 }
 
 impl Candidate {
     fn new(entry: PlaylistEntry, bpm: Option<(f32, BpmSource)>, genre: String) -> Self {
         let artist = artist_key(&entry.artist);
-        Self { entry, artist, bpm, grid: None, genre, proposed_for: None, rank: 0, popularity: None, analyzed: false }
+        Self {
+            entry,
+            artist,
+            bpm,
+            grid: None,
+            genre,
+            proposed_for: None,
+            rank: 0,
+            popularity: None,
+            analyzed: false,
+            words_left_out: false,
+        }
     }
 
     pub(super) fn duration_fits(&self, seg: &Segment) -> bool {
@@ -439,6 +453,7 @@ async fn build_inner(
         // with the AI's picks for big hits, songs of artists nobody named are not worth decoding
         analyze_strangers: taste.popularity != Popularity::Hits || asked.is_empty(),
         strict_length: false,
+        words_only: false,
     };
     analyze_unknowns(&mut pool, &workout, ctx.analyzer, &mut budget, &judge, progress).await;
 
@@ -530,7 +545,7 @@ impl Gatherer<'_> {
                 // the genre's bare name finds bands named after it: only worth it when the playlists gave little
                 let queries = search_queries(self.wish, "")
                     .into_iter()
-                    .filter(|(genre, query)| listed < ENOUGH_FROM_PLAYLISTS || genre != query)
+                    .filter(|q| listed < ENOUGH_FROM_PLAYLISTS || q.genre != q.text)
                     .collect();
                 add_searches(&mut pool, api, lib, self.prefer_library, queries).await;
             }
@@ -553,6 +568,8 @@ struct Gathered {
 
 /// Library songs whose genre tag names a wish genre (every song when the wish has no genre).
 pub(super) fn add_library(pool: &mut Pool, library: &LibraryIndex, wish: &MusicWish) {
+    // a genre tag says nothing of "polish music": with the rider's words, these songs only fit by tempo
+    let words_left_out = !wish.sentence.trim().is_empty();
     let wanted: Vec<(String, &String)> =
         wish.genres.iter().map(|g| (fold(g), g)).filter(|(f, _)| !f.is_empty()).collect();
     let mut unknown = 0usize;
@@ -571,7 +588,8 @@ pub(super) fn add_library(pool: &mut Pool, library: &LibraryIndex, wish: &MusicW
                 continue;
             }
         }
-        pool.add(Candidate::new(entry_from_library(lib, EntryTag::Plain, String::new()), bpm, genre));
+        let entry = entry_from_library(lib, EntryTag::Plain, String::new());
+        pool.add(Candidate { words_left_out, ..Candidate::new(entry, bpm, genre) });
     }
 }
 
@@ -628,27 +646,41 @@ pub(super) fn widen_words(popularity: Popularity) -> &'static str {
     }
 }
 
-/// `(genre, query)` pairs: the genre alone and with the rider's sentence (`extra` appended to each), then
-/// each artist the rider likes.
-pub(super) fn search_queries(wish: &MusicWish, extra: &str) -> Vec<(String, String)> {
+/// One Tidal search of a build or a swap.
+pub(super) struct Query {
+    /// The wish genre it is for (empty when none).
+    pub(super) genre: String,
+    pub(super) text: String,
+    /// It carries the rider's words, or there are none (see [`Candidate::words_left_out`]).
+    pub(super) with_words: bool,
+}
+
+/// The genre alone and with the rider's sentence (`extra` appended to each), then each artist the rider likes.
+pub(super) fn search_queries(wish: &MusicWish, extra: &str) -> Vec<Query> {
     let join = |parts: &[&str]| parts.iter().filter(|p| !p.is_empty()).copied().collect::<Vec<_>>().join(" ");
+    let no_words = wish.sentence.trim().is_empty();
     let mut queries = Vec::new();
     if wish.genres.is_empty() {
-        let q = join(&[wish.sentence.as_str(), extra]);
-        if !q.is_empty() {
-            queries.push((String::new(), q));
+        let text = join(&[wish.sentence.as_str(), extra]);
+        if !text.is_empty() {
+            queries.push(Query { genre: String::new(), text, with_words: true });
         }
     }
     for genre in &wish.genres {
-        queries.push((genre.clone(), join(&[genre, extra])));
+        queries.push(Query { genre: genre.clone(), text: join(&[genre, extra]), with_words: no_words });
         // the rider's own words stay in the widening search too, so "polish music" is not lost when the first
         // search came back thin
-        if !wish.sentence.is_empty() {
-            queries.push((genre.clone(), join(&[genre, &wish.sentence])));
+        if !no_words {
+            queries.push(Query { genre: genre.clone(), text: join(&[genre, &wish.sentence]), with_words: true });
         }
     }
     let genre = wish.genres.first().cloned().unwrap_or_default();
-    queries.extend(wish.taste.artists.iter().map(|artist| (genre.clone(), artist.clone())));
+    // an artist the rider named is the rider's own word
+    queries.extend(wish.taste.artists.iter().map(|artist| Query {
+        genre: genre.clone(),
+        text: artist.clone(),
+        with_words: true,
+    }));
     queries
 }
 
@@ -671,25 +703,35 @@ pub(super) async fn add_searches(
     api: &TidalApi,
     library: &LibraryIndex,
     prefer_library: bool,
-    queries: Vec<(String, String)>,
+    queries: Vec<Query>,
 ) {
-    let found: Vec<(String, Vec<Track>)> = futures::stream::iter(queries)
-        .map(|(genre, query)| async move { (genre, search_tracks(api, &query).await) })
+    let found: Vec<(Query, Vec<Track>)> = futures::stream::iter(queries)
+        .map(|q| async move {
+            let tracks = search_tracks(api, &q.text).await;
+            (q, tracks)
+        })
         .buffered(RESOLVE_PARALLEL)
         .collect()
         .await;
-    for (genre, tracks) in found {
-        add_tracks(pool, tracks, &genre, library, prefer_library);
+    for (q, tracks) in found {
+        add_tracks(pool, tracks, &q.genre, !q.with_words, library, prefer_library);
     }
 }
 
 /// Tidal songs found for `genre` (the ones that play here, see [`Track::plays_here`]) as candidates.
-fn add_tracks(pool: &mut Pool, tracks: Vec<Track>, genre: &str, library: &LibraryIndex, prefer_library: bool) {
+fn add_tracks(
+    pool: &mut Pool,
+    tracks: Vec<Track>,
+    genre: &str,
+    words_left_out: bool,
+    library: &LibraryIndex,
+    prefer_library: bool,
+) {
     for track in tracks.into_iter().filter(Track::plays_here) {
         let bpm = track.bpm.and_then(positive_bpm).map(|b| (b, BpmSource::Tidal));
         let entry = entry_from_track(&track, library, prefer_library, EntryTag::Plain, String::new());
         let popularity = track.popularity.map(popularity_0_100);
-        pool.add(Candidate { popularity, ..Candidate::new(entry, bpm, genre.to_owned()) });
+        pool.add(Candidate { popularity, words_left_out, ..Candidate::new(entry, bpm, genre.to_owned()) });
     }
 }
 
@@ -748,6 +790,8 @@ async fn add_genre_playlists(
     }))
     .await;
     let before = pool.songs.len();
+    // a genre's editorial playlist knows nothing of the rider's words
+    let words_left_out = !wish.sentence.trim().is_empty();
     for (genre, items) in pages {
         let tracks = items
             .into_iter()
@@ -756,7 +800,7 @@ async fn add_genre_playlists(
                 MediaItem::Video(_) => None,
             })
             .collect();
-        add_tracks(pool, tracks, &genre, library, prefer_library);
+        add_tracks(pool, tracks, &genre, words_left_out, library, prefer_library);
     }
     pool.songs.len() - before
 }
@@ -798,6 +842,7 @@ pub(super) async fn analyze_unknowns(
             c.bpm.is_none()
                 && !c.analyzed
                 && (judge.analyze_strangers || judge.is_known(c))
+                && judge.admits(c)
                 && analyzer.can_read(&c.entry)
                 && workout.segments.iter().any(|s| c.duration_fits(s))
         })
@@ -892,6 +937,9 @@ pub(super) struct Judge<'a> {
     /// Even the last rung (any song, a metronome) takes only songs that cover the segment: a swap never shrinks a
     /// part by more than the slack.
     pub(super) strict_length: bool,
+    /// Songs found without the rider's words are out unless the AI or the rider named their artist: a swap
+    /// stays with what was asked ("polish music" never swaps in a pop hit that merely has the tempo).
+    pub(super) words_only: bool,
 }
 
 impl Judge<'_> {
@@ -901,6 +949,11 @@ impl Judge<'_> {
 
     fn is_rejected(&self, c: &Candidate) -> bool {
         c.keys().any(|k| self.rejected.contains(k))
+    }
+
+    /// The song may be in the ride at all: not sent away, and on the rider's words when they count.
+    fn admits(&self, c: &Candidate) -> bool {
+        !self.is_rejected(c) && !(self.words_only && c.words_left_out && !self.is_known(c))
     }
 
     fn was_played(&self, c: &Candidate) -> bool {
@@ -976,7 +1029,7 @@ pub(super) fn select_rung(
         let best = pool
             .iter()
             .enumerate()
-            .filter(|(i, c)| !used.contains(i) && (judge.allow_explicit || !c.entry.explicit) && !judge.is_rejected(c))
+            .filter(|(i, c)| !used.contains(i) && (judge.allow_explicit || !c.entry.explicit) && judge.admits(c))
             .filter(|(_, c)| (rung.metronome && !judge.strict_length) || c.duration_fits(seg))
             .filter_map(|(i, c)| {
                 let fit = match c.bpm {
@@ -1335,6 +1388,7 @@ mod tests {
                 origin: &self.origin,
                 analyze_strangers: true,
                 strict_length: false,
+                words_only: false,
             }
         }
     }
@@ -1456,15 +1510,50 @@ mod tests {
             ..MusicWish::default()
         };
         let queries: Vec<String> =
-            search_queries(&wish, widen_words(Popularity::Hits)).into_iter().map(|q| q.1).collect();
+            search_queries(&wish, widen_words(Popularity::Hits)).into_iter().map(|q| q.text).collect();
         assert_eq!(queries, ["metal hits", "Slayer"]);
         assert_eq!(widen_words(Popularity::Discover), "workout");
     }
 
     #[test]
+    fn with_the_riders_words_a_swap_never_takes_a_song_found_without_them() {
+        // "pop" + "polish music": a pop hit found by "pop hits" fits the tempo best, the AI's Polish song less
+        let pool = [
+            Candidate { words_left_out: true, ..song("pop hit", "Dua Lipa", 90.0) },
+            proposed("polish", "Sanah", 96.0, 0, 0),
+            Candidate { words_left_out: true, ..song("same artist", "Sanah", 90.5) },
+        ];
+        let scene = Scene::new(&["Sanah"]);
+        let workout = Workout { segments: vec![flat().segments[0].clone()], ..Workout::default() };
+        let open = scene.judge(Popularity::Discover);
+        assert_eq!(choose(&pool[..1], &workout, &open), ["pop hit"], "the build may still use it");
+        let strict = Judge { words_only: true, ..scene.judge(Popularity::Discover) };
+        assert_eq!(choose(&pool[..2], &workout, &strict), ["polish"]);
+        assert_eq!(choose(&pool[..1], &workout, &strict), [""], "rather nothing than off the words");
+        // an artist the AI named stays welcome, whatever search found the song
+        let named = [pool[0].clone(), pool[2].clone()];
+        assert_eq!(choose(&named, &workout, &strict), ["same artist"]);
+    }
+
+    #[test]
+    fn only_searches_that_carry_the_riders_words_count_as_on_them() {
+        let wish = MusicWish {
+            genres: vec!["pop".into()],
+            sentence: "polish music".into(),
+            taste: RideTaste { artists: vec!["Sanah".into()], ..RideTaste::default() },
+            ..MusicWish::default()
+        };
+        let on: Vec<(String, bool)> =
+            search_queries(&wish, "hits").into_iter().map(|q| (q.text, q.with_words)).collect();
+        assert_eq!(on, [("pop hits".into(), false), ("pop polish music".into(), true), ("Sanah".into(), true)]);
+        let plain = MusicWish { genres: vec!["pop".into()], ..MusicWish::default() };
+        assert!(search_queries(&plain, "hits").iter().all(|q| q.with_words), "no words, nothing left out");
+    }
+
+    #[test]
     fn the_riders_words_stay_in_the_widening_search_and_stroked_letters_fold() {
         let wish = MusicWish { genres: vec!["rock".into()], sentence: "polish music".into(), ..MusicWish::default() };
-        let queries: Vec<String> = search_queries(&wish, "workout").into_iter().map(|q| q.1).collect();
+        let queries: Vec<String> = search_queries(&wish, "workout").into_iter().map(|q| q.text).collect();
         assert_eq!(queries, ["rock workout", "rock polish music"]);
         assert_eq!(artist_key("Łzy"), artist_key("Lzy"));
         assert!(same_artist("Czeslaw Niemen", "Czesław Niemen"));

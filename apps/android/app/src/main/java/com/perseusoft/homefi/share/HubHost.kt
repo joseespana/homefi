@@ -1,6 +1,7 @@
 package com.perseusoft.homefi.share
 
 import com.perseusoft.homefi.HomefiApplication
+import com.perseusoft.homefi.core.ArtistAlbumOrder
 import com.perseusoft.homefi.core.HubCommand
 import com.perseusoft.homefi.core.HubEvent
 import com.perseusoft.homefi.core.HubHostCallback
@@ -59,7 +60,7 @@ internal class HubHost(private val app: HomefiApplication, private val manager: 
                     ShareBrowseKind.ALBUM -> app.engine.albumPage(id).let { p ->
                         SharePage(ShareCollection(kind, id, p.title, p.artist, p.coverUrl), p.tracks.tracksOnly())
                     }
-                    ShareBrowseKind.ARTIST -> app.engine.artistPage(id).let { p ->
+                    ShareBrowseKind.ARTIST -> app.engine.artistPage(id, ArtistAlbumOrder.NEWEST_FIRST).let { p ->
                         SharePage(ShareCollection(kind, id, p.name, "", p.pictureUrl), p.topTracks.tracksOnly())
                     }
                     ShareBrowseKind.PLAYLIST -> app.engine.playlistPage(id).let { p ->

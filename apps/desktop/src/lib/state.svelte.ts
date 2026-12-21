@@ -5,6 +5,7 @@ import { api, errorText, on, type Account, type LibraryKind, type AppInfo, type 
 import { fixedTheme } from "./layouts";
 import { TERMS_VERSION } from "./terms";
 import { conversations } from "./party.svelte";
+import type { GoLinks, ItemLinks } from "./links";
 
 export type View =
   | { name: "room" }
@@ -136,15 +137,15 @@ class AppState {
   myPlaylists = $state<Hit[] | null>(null);
   /** Tidal lists already loaded in My Tidal; cleared when the collection changes. */
   tidalCache = new Map<string, Paged>();
-  /** Tidal track id of files played through `playTidal` (local copies and stream cache). */
-  tidalIdByPath = $state<Record<string, string>>({});
+  /** Tidal track id (and artist / album ids, when known) of files played through `playTidal` (local copies and stream cache). */
+  tidalByPath = $state<Record<string, { id: string } & ItemLinks>>({});
   /** Floating notifications (bottom-right). A `key` lets a note be updated in place. */
   notes = $state<Note[]>([]);
   private noteIds = 0;
   private noteTimers = new Map<number, ReturnType<typeof setTimeout>>();
   /** Open "Add to playlist" menu, anchored at a screen point. */
   playlistPicker = $state<{ trackIds: string[]; x: number; y: number } | null>(null);
-  queueMenu = $state<{ label: string; x: number; y: number; run: (next: boolean) => void; sound?: { scope: TasteScope; label: string }; like?: SongSeed } | null>(null);
+  queueMenu = $state<{ label: string; x: number; y: number; run: ((next: boolean) => void) | null; sound?: { scope: TasteScope; label: string }; like?: SongSeed; go?: GoLinks } | null>(null);
   /** Open album version picker (a card's "3 versions" chip, the album page's "Other versions"). */
   versionPicker = $state<{ title: string; versions: VersionHit[]; current: string | null; x: number; y: number } | null>(null);
   /** Open "New playlist" dialog; the tracks go in once it's created. */
@@ -242,12 +243,12 @@ class AppState {
   }
 
   /** Opens "Play next / Add to queue" next to the clicked button (or at the pointer, on right-click). */
-  openQueueMenu(e: MouseEvent, label: string, run: (next: boolean) => void, sound?: TasteScope, like?: SongSeed) {
+  openQueueMenu(e: MouseEvent, label: string, run: ((next: boolean) => void) | null, sound?: TasteScope, like?: SongSeed, go?: GoLinks) {
     e.preventDefault();
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const x = e.type === "contextmenu" ? e.clientX + 200 : r.right;
     const y = e.type === "contextmenu" ? e.clientY : r.bottom + 6;
-    this.queueMenu = { label, x, y, run, sound: sound && { scope: sound, label }, like: this.songLike(like) };
+    this.queueMenu = { label, x, y, run, sound: sound && { scope: sound, label }, like: this.songLike(like), go };
   }
 
   /**
@@ -296,7 +297,7 @@ class AppState {
       .filter((h) => h.kind === "track")
       .map((h) => streamItem(h, (h.isrc && this.localIsrc.get(h.isrc)?.path) || null));
     if (!items.length) return;
-    for (const i of items) if (i.local) this.tidalIdByPath[i.local] = i.id;
+    for (const i of items) if (i.local) this.tidalByPath[i.local] = { id: i.id, artist_id: i.artist_id, album_id: i.album_id };
     const key = `queue-${++this.ids}`;
     this.note(`Adding “${label}” to the queue…`, "loading", key);
     try {
@@ -570,7 +571,7 @@ class AppState {
   currentTidalId = $derived.by((): string | null => {
     const path = this.current?.path;
     if (!path) return null;
-    if (this.tidalIdByPath[path]) return this.tidalIdByPath[path];
+    if (this.tidalByPath[path]) return this.tidalByPath[path].id;
     // stream cache files are named after the track id
     const m = /[\\/]stream-cache[\\/](\d+)\.[^.\\/]+$/.exec(path);
     if (m) return m[1];
@@ -579,6 +580,8 @@ class AppState {
     if (!ids?.length) return null;
     return ids.find((id) => this.favorites.has(`track:${id}`)) ?? ids[0];
   });
+  /** Artist and album ids the item being heard carried (`playTidal`), if any. */
+  currentLinks = $derived<ItemLinks | undefined>(this.current?.path ? this.tidalByPath[this.current.path] : undefined);
   /** ISRC of the track being heard: rows compare against this plain value, so a tick doesn't wake them. */
   currentIsrc = $derived<string | null>(this.current?.isrc ?? null);
 
@@ -618,7 +621,7 @@ class AppState {
       .map((h) => streamItem(h, (h.isrc && this.localIsrc.get(h.isrc)?.path) || null));
     const start = Math.max(0, items.findIndex((i) => i.id === hits[index]?.id));
     if (!items.length) return;
-    for (const i of items) if (i.local) this.tidalIdByPath[i.local] = i.id;
+    for (const i of items) if (i.local) this.tidalByPath[i.local] = { id: i.id, artist_id: i.artist_id, album_id: i.album_id };
     this.note(`Loading “${items[start].title}”…`, "loading", "stream");
     return api.playTidal(items, start, shuffle, source);
   }
@@ -750,7 +753,7 @@ function sameList(a: string[], b: string[]): boolean {
 
 /** A Tidal track to play, with what guests see of it while sharing. */
 function streamItem(h: Hit, local: string | null): StreamItem {
-  return { id: h.id, title: h.title, local, artist: h.artist ?? "", album: h.album ?? "", cover_url: h.cover_url, duration_ms: h.duration_ms, explicit: h.explicit };
+  return { id: h.id, title: h.title, local, artist: h.artist ?? "", album: h.album ?? "", cover_url: h.cover_url, duration_ms: h.duration_ms, explicit: h.explicit, artist_id: h.artist_id, album_id: h.album_id };
 }
 
 /** Light / dark / follow the system; also the native title bar. */

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, errorText, type AlbumVersionPrefs, type Settings } from "../../../lib/api";
+  import { api, errorText, type AlbumOrder, type AlbumVersionPrefs, type ArtistPagePrefs, type Settings } from "../../../lib/api";
   import { app } from "../../../lib/state.svelte";
   import { useSettings } from "../model.svelte";
   import ActionRow from "../ActionRow.svelte";
@@ -18,6 +18,23 @@
     app.tidalCache.delete("albums");
     m.save({ album_versions: { ...versionPrefs, ...patch } });
   }
+
+  const ARTIST_DEFAULTS: ArtistPagePrefs = { album_order: "newest_first", top_songs: 5 };
+  const artistPrefs = $derived<ArtistPagePrefs>({ ...ARTIST_DEFAULTS, ...settings.artist_page });
+  function saveArtist(patch: Partial<ArtistPagePrefs>) {
+    m.save({ artist_page: { ...artistPrefs, ...patch } });
+  }
+  const ALBUM_ORDER: { id: AlbumOrder; label: string }[] = [
+    { id: "newest_first", label: "Newest first" },
+    { id: "oldest_first", label: "Oldest first" },
+    { id: "tidal", label: "As Tidal lists them" },
+  ];
+  // the page keeps up to 20 popular songs: "All" shows every one of them
+  const TOP_SONGS = [
+    { id: "5", label: "5" },
+    { id: "10", label: "10" },
+    { id: "20", label: "All" },
+  ] as const;
 
   const EXPLICIT = [
     { id: "explicit", label: "Explicit" },
@@ -204,4 +221,15 @@
     <SegmentedRow label="Stereo or Dolby Atmos" hint="Atmos needs an Atmos device, and downloads skip Atmos tracks" options={SPATIAL} value={versionPrefs.spatial} onchange={(id) => saveVersions({ spatial: id })} />
     <SegmentedRow label="Original or remaster" hint="The highest quality wins among the rest; deluxe editions and box sets only when there is nothing else" options={EDITION} value={versionPrefs.edition} onchange={(id) => saveVersions({ edition: id })} />
   {/if}
+</SettingsGroup>
+
+<SettingsGroup title="Artist pages" description="Popular songs, albums, EPs & singles and the releases an artist appears on.">
+  <SegmentedRow label="Album order" hint="Albums, EPs and singles on an artist's page" options={ALBUM_ORDER} value={artistPrefs.album_order} onchange={(id) => saveArtist({ album_order: id })} />
+  <SegmentedRow
+    label="Top songs shown"
+    hint="Popular songs before “Show all”"
+    options={TOP_SONGS}
+    value={String(artistPrefs.top_songs) as "5" | "10" | "20"}
+    onchange={(id) => saveArtist({ top_songs: Number(id) })}
+  />
 </SettingsGroup>

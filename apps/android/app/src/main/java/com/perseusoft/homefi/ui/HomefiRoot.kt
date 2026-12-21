@@ -85,6 +85,10 @@ import com.perseusoft.homefi.R
 import com.perseusoft.homefi.homefi
 import com.perseusoft.homefi.ui.downloads.DownloadsScreen
 import com.perseusoft.homefi.ui.library.LibraryScreen
+import com.perseusoft.homefi.ui.library.LibraryTarget
+import com.perseusoft.homefi.ui.tidal.TidalRoute
+import com.perseusoft.homefi.ui.tidal.TidalViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.perseusoft.homefi.ui.login.LoginScreen
 import com.perseusoft.homefi.ui.login.TermsDialog
 import kotlinx.coroutines.launch
@@ -141,6 +145,19 @@ fun HomefiRoot(destinations: Flow<Destination>) {
     val accountKnown by app.account.loaded.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
+    // the player's "Go to artist / album": a Tidal page on the Search tab, or a library page on the Library tab
+    val tidal: TidalViewModel = viewModel()
+    var libraryTarget by remember { mutableStateOf<LibraryTarget?>(null) }
+    val openTidal: (TidalRoute) -> Unit = {
+        tidal.push(it)
+        tab = Tab.SEARCH
+        playerOpen = false
+    }
+    val openLibrary: (LibraryTarget) -> Unit = {
+        libraryTarget = it
+        tab = Tab.LIBRARY
+        playerOpen = false
+    }
     // back from another tab goes Home first, then out of the app (screens and panels on top handle it before this)
     BackHandler(enabled = tab != Tab.HOME) { tab = Tab.HOME }
     val downloads by app.downloads.state.collectAsStateWithLifecycle()
@@ -337,7 +354,7 @@ fun HomefiRoot(destinations: Flow<Destination>) {
                     shown.login -> LoginScreen(onLoggedIn = { if (!app.account.isLoggedIn) app.account.refresh() })
                     shown.tab == Tab.HOME -> HomeScreen(onTrain = { tab = Tab.TRAIN })
                     shown.tab == Tab.TRAIN -> com.perseusoft.homefi.ui.exercise.TrainScreen()
-                    shown.tab == Tab.LIBRARY -> LibraryScreen()
+                    shown.tab == Tab.LIBRARY -> LibraryScreen(libraryTarget) { libraryTarget = null }
                     shown.tab == Tab.SEARCH -> SearchScreen(onQueued = { tab = Tab.DOWNLOADS })
                     shown.tab == Tab.DOWNLOADS -> DownloadsScreen()
                     else -> SettingsScreen(
@@ -358,6 +375,8 @@ fun HomefiRoot(destinations: Flow<Destination>) {
             SidePlayer(
                 onHide = { sideHidden = true },
                 onMaximize = { playerOpen = true },
+                onOpenTidal = openTidal,
+                onOpenLibrary = openLibrary,
                 modifier = Modifier.width(sidePlayerWidth(LocalConfiguration.current.screenWidthDp)).fillMaxHeight(),
             )
         }
@@ -369,7 +388,7 @@ fun HomefiRoot(destinations: Flow<Destination>) {
             exit = motion.panelExit(),
         ) {
             CompositionLocalProvider(LocalCoverVisibility provides this) {
-                NowPlayingScreen(onClose = { playerOpen = false }, docked = wide && !sideHidden)
+                NowPlayingScreen(onClose = { playerOpen = false }, docked = wide && !sideHidden, onOpenTidal = openTidal, onOpenLibrary = openLibrary)
             }
         }
 

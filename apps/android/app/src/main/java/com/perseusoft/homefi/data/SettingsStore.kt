@@ -5,6 +5,7 @@ import com.perseusoft.homefi.core.AlbumEditionPref
 import com.perseusoft.homefi.core.AlbumExplicitPref
 import com.perseusoft.homefi.core.AlbumSpatialPref
 import com.perseusoft.homefi.core.AlbumVersionPrefs
+import com.perseusoft.homefi.core.ArtistAlbumOrder
 import com.perseusoft.homefi.core.AudioQuality
 import com.perseusoft.homefi.core.EqProfile
 import com.perseusoft.homefi.core.EqSettings
@@ -207,6 +208,11 @@ data class AiSettings(
     val baseUrls: Map<String, String> = emptyMap(),
 )
 
+/** Choices for the top songs an artist page shows; the last one is "all". */
+const val ARTIST_TOP_SONGS_DEFAULT = 5
+const val ARTIST_TOP_SONGS_ALL = 20
+val ARTIST_TOP_SONGS_CHOICES = listOf(ARTIST_TOP_SONGS_DEFAULT, 10, ARTIST_TOP_SONGS_ALL)
+
 data class AppSettings(
     val quality: AudioQuality = AudioQuality.HIGH,
     val embedCover: Boolean = true,
@@ -272,6 +278,14 @@ data class AppSettings(
     val albumExplicit: AlbumExplicitPref = AlbumExplicitPref.EXPLICIT,
     val albumSpatial: AlbumSpatialPref = AlbumSpatialPref.STEREO,
     val albumEdition: AlbumEditionPref = AlbumEditionPref.ORIGINAL,
+    /** Order of the albums on a Tidal artist page. */
+    val artistAlbumOrder: ArtistAlbumOrder = ArtistAlbumOrder.NEWEST_FIRST,
+    /** Top songs an artist page shows before "Show all"; [ARTIST_TOP_SONGS_ALL] shows every one. */
+    val artistTopSongs: Int = ARTIST_TOP_SONGS_DEFAULT,
+    /** The artist and album names in the player open their pages. */
+    val playerLinks: Boolean = true,
+    /** An artist of the local library shows one section per album. */
+    val libraryArtistByAlbum: Boolean = true,
     val lyricsMode: LyricsMode = LyricsMode.NORMAL,
     val lyricsSize: LyricsSize = LyricsSize.MEDIUM,
     /** Open the lyrics by themselves when the song has some. */
@@ -405,6 +419,10 @@ class SettingsStore(context: Context) {
         albumExplicit = enumPref("album_explicit", AlbumExplicitPref.EXPLICIT),
         albumSpatial = enumPref("album_spatial", AlbumSpatialPref.STEREO),
         albumEdition = enumPref("album_edition", AlbumEditionPref.ORIGINAL),
+        artistAlbumOrder = enumPref("artist_album_order", ArtistAlbumOrder.NEWEST_FIRST),
+        artistTopSongs = prefs.getInt("artist_top_songs", ARTIST_TOP_SONGS_DEFAULT).takeIf { it in ARTIST_TOP_SONGS_CHOICES } ?: ARTIST_TOP_SONGS_DEFAULT,
+        playerLinks = prefs.getBoolean("player_links", true),
+        libraryArtistByAlbum = prefs.getBoolean("library_artist_by_album", true),
         template = prefs.getString("template", "") ?: "",
         downloadDir = prefs.getString("download_dir", "") ?: "",
         theme = prefs.getString("theme", null)
@@ -588,6 +606,10 @@ class SettingsStore(context: Context) {
             .putInt("stream_cache_days", next.streamCacheDays.coerceAtLeast(0))
             .putBoolean("resume_playback", next.resumePlayback)
             .putBoolean("album_versions_group", next.albumVersionsGroup)
+            .putString("artist_album_order", next.artistAlbumOrder.name)
+            .putInt("artist_top_songs", next.artistTopSongs)
+            .putBoolean("player_links", next.playerLinks)
+            .putBoolean("library_artist_by_album", next.libraryArtistByAlbum)
             .putString("album_explicit", next.albumExplicit.name)
             .putString("album_spatial", next.albumSpatial.name)
             .putString("album_edition", next.albumEdition.name)

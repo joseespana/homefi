@@ -359,6 +359,22 @@ pub struct MiniSettings {
     pub mascot: bool,
 }
 
+/// Artist pages of Tidal (Settings → Tidal).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ArtistPagePrefs {
+    /// Order of the albums, EPs and singles.
+    pub album_order: homefi_core::catalog::AlbumOrder,
+    /// Popular songs shown before "Show all" (the page keeps up to 20).
+    pub top_songs: u8,
+}
+
+impl Default for ArtistPagePrefs {
+    fn default() -> Self {
+        Self { album_order: Default::default(), top_songs: 5 }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DesktopSettings {
@@ -423,6 +439,12 @@ pub struct DesktopSettings {
     pub sound_ui: SoundUiSettings,
     /// One card per album on Tidal lists, and which release it shows.
     pub album_versions: homefi_core::album_versions::VersionPrefs,
+    /// Album order and popular songs shown on Tidal artist pages.
+    pub artist_page: ArtistPagePrefs,
+    /// The artist and album names in the player open their pages.
+    pub player_links: bool,
+    /// The artist view of the library is grouped by album.
+    pub library_artist_by_album: bool,
     /// Crossfade between songs (off: gapless, bit-perfect). camelCase inside,
     /// the same JSON as Android's `crossfade_settings`.
     #[serde(deserialize_with = "homefi_core::dsp::lenient_crossfade")]
@@ -506,6 +528,9 @@ impl Default for DesktopSettings {
             loudness: LoudnessSettings::default(),
             sound_ui: SoundUiSettings::default(),
             album_versions: Default::default(),
+            artist_page: ArtistPagePrefs::default(),
+            player_links: true,
+            library_artist_by_album: true,
             crossfade: CrossfadeSettings::default(),
             output: OutputOptions::default(),
             updates: UpdateSettings::default(),
@@ -575,6 +600,14 @@ mod tests {
         assert_eq!(old.share, ShareSettings::default());
         assert!(old.lazy_lists);
         assert!(old.album_versions.group);
+        assert_eq!(old.artist_page.top_songs, 5);
+        assert_eq!(old.artist_page.album_order, homefi_core::catalog::AlbumOrder::NewestFirst);
+        assert!(old.player_links && old.library_artist_by_album);
+        let some: DesktopSettings = serde_json::from_str(r#"{"artist_page":{"album_order":"tidal"}}"#).unwrap();
+        assert_eq!(
+            (some.artist_page.album_order, some.artist_page.top_songs),
+            (homefi_core::catalog::AlbumOrder::Tidal, 5)
+        );
         // nobody has accepted the personal-use notice until they see it
         assert_eq!(old.tidal_terms_accepted, 0);
         assert_eq!(old.tidal_terms_accepted_at, None);
