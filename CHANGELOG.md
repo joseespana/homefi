@@ -7,6 +7,8 @@ the core library and the Android app.
 
 ## [Unreleased]
 
+## [1.5.25] - 2026-12-22
+
 ### Added
 
 - Rides now ask for watts. Each part says the power to hold (and its range) from your level (beginner, medium,
