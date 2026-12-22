@@ -19,7 +19,8 @@ use super::bpm::{fit, ladder, BpmSource, Fit, Rung, Tolerance};
 use super::model::{
     round_minutes, MusicWish, Popularity, RideRequest, RideTaste, Segment, Workout, MAX_ROUNDS, MAX_SEGMENTS,
 };
-use super::presets::{apply_climb_steps, beginner_caps, preset};
+use super::power;
+use super::presets::{apply_climb_steps, level_caps, preset};
 use super::profile::{profile, ProfilePoint};
 use super::settings::{ExerciseSettings, SourcesMode};
 use super::words::{self, Problem};
@@ -381,7 +382,7 @@ pub(super) fn memory_key(
         "workout": request.workout,
         "wish": wish,
         "settings": [
-            serde_json::json!(settings.beginner_mode), serde_json::json!(settings.cadence_tolerance_rpm),
+            serde_json::json!(settings.rider.level), serde_json::json!(settings.cadence_tolerance_rpm),
             serde_json::json!(settings.allow_half_time), serde_json::json!(settings.allow_double_time),
             serde_json::json!(settings.sources), serde_json::json!(settings.analysis_budget),
             serde_json::json!(settings.allow_explicit),
@@ -409,7 +410,7 @@ async fn build_inner(
     let minutes = round_minutes(request.minutes);
     let asked_workout = match &request.workout {
         Some(w) if w.segments.is_empty() => return Err(words::problem(lang, Problem::NoRide)),
-        Some(w) => beginner_caps(&w.clone().sanitized(), &settings),
+        Some(w) => level_caps(&w.clone().sanitized(), &settings),
         None => preset(request.style, minutes, &settings),
     };
     let wish = request.wish.clone().clamped();
@@ -1179,7 +1180,9 @@ pub(super) async fn plan_song(
     };
     let mut seg = seg.clone();
     snap_segment(&mut seg, &song);
-    song.entry.note = words::song_note(ctx.lang, seg.kind, seg.cadence(), song.bpm, &ctx.settings.bike.clamped());
+    let watts = power::target(&ctx.settings.rider, seg.effort.get()).watts;
+    song.entry.note =
+        words::song_note(ctx.lang, seg.kind, seg.cadence(), song.bpm, &ctx.settings.bike.clamped(), Some(watts));
     seg.note.clone_from(&song.entry.note);
     (song, seg)
 }
@@ -1220,7 +1223,7 @@ async fn assemble(
     // the climbs ask for resistance steps once their final length is known; the caps then cap the steps too
     apply_climb_steps(&mut segments, settings.climb_steps);
     // bar snapping may have stretched a rest: the caps and the interval's fit hold again
-    let mut final_workout = beginner_caps(&Workout { segments, ..workout }.sanitized(), settings);
+    let mut final_workout = level_caps(&Workout { segments, ..workout }.sanitized(), settings);
     if final_workout.id.trim().is_empty() {
         final_workout.id = new_id();
     }

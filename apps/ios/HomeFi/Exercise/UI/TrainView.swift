@@ -7,6 +7,7 @@ private let heroAlpha = 0.22
 /// The Train tab: setup, build and plan in one place; the ride itself is `RideOverlayView`.
 struct TrainView: View {
     @Environment(RideSession.self) private var ride
+    @State private var askingRider = false
 
     var body: some View {
         let ui = ride.ui
@@ -47,6 +48,9 @@ struct TrainView: View {
                 including: back == nil ? .subviews : .all,
             )
             .accessibilityAction(.escape) { back?() }
+            // the first time Train opens: "¿Qué ciclista eres?" (level and weight set the watts to hold)
+            .onAppear { if !ride.settings.settings.riderAsked { askingRider = true } }
+            .sheet(isPresented: $askingRider) { RiderSheet() }
         }
     }
 

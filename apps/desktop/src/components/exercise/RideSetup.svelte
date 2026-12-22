@@ -9,6 +9,7 @@
   import ExerciseChat from "./ExerciseChat.svelte";
   import GenreChips from "./GenreChips.svelte";
   import Mountain from "./Mountain.svelte";
+  import RiderChip from "./RiderChip.svelte";
   import SavedRides from "./SavedRides.svelte";
   import StylePicker from "./StylePicker.svelte";
   import TasteChips from "./TasteChips.svelte";
@@ -121,8 +122,8 @@
         <p class="sum">{exercise.summary}</p>
         <p class="desc">
           {style.line}.
-          {#if exercise.settings.beginner_mode}Beginner mode keeps the pace and effort gentle.{/if}
         </p>
+        <RiderChip />
       </ExCard>
 
       {#if !app.account}

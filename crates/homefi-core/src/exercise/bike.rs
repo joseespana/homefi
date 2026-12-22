@@ -12,8 +12,6 @@ pub const DEFAULT_RESISTANCE_LEVELS: u8 = 8;
 /// A believable km/h per RPM (spinning bikes: 0.2-0.35).
 pub const MIN_KPH_PER_RPM: f32 = 0.05;
 pub const MAX_KPH_PER_RPM: f32 = 1.0;
-/// What a bike that was never calibrated is taken to show, for distances (always shown as "about").
-pub const TYPICAL_KPH_PER_RPM: f32 = 0.25;
 /// The cadence at which an effort and the knob's load are the same number (see [`BikeProfile::level`]).
 const LEVEL_RPM: u16 = 80;
 /// The calibration asks the rider to pedal at this cadence for this long.
@@ -155,15 +153,6 @@ impl BikeProfile {
         let level = (load * f32::from(levels) / heaviest).round() as u8;
         Some(level.clamp(1, levels))
     }
-
-    /// km/h per RPM for a distance: the calibration, or a typical spinning bike's when there is none.
-    pub fn distance_factor(&self) -> f32 {
-        if self.kph_per_rpm > 0.0 {
-            self.kph_per_rpm
-        } else {
-            TYPICAL_KPH_PER_RPM
-        }
-    }
 }
 
 #[cfg(test)]
@@ -230,8 +219,6 @@ mod tests {
         assert_eq!(bike.level(0, 80), Some(1), "an out-of-range effort is pulled in");
         assert_eq!(bike.level(200, 30), Some(8));
         assert_eq!(bike.level(1, 0), Some(2), "no cadence reads as the slowest one");
-        assert_eq!(bike.distance_factor(), TYPICAL_KPH_PER_RPM);
-        assert_eq!(BikeProfile { kph_per_rpm: 0.3, ..bike }.distance_factor(), 0.3);
     }
 
     #[test]

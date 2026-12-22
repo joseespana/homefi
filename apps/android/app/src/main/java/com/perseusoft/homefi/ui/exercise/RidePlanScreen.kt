@@ -44,6 +44,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.perseusoft.homefi.core.BikeProfile
 import com.perseusoft.homefi.core.exerciseHotPoints
+import com.perseusoft.homefi.core.BigNumber
+import com.perseusoft.homefi.core.PartCourse
+import com.perseusoft.homefi.core.exerciseCourseParts
 import com.perseusoft.homefi.core.exerciseShownTarget
 import com.perseusoft.homefi.homefi
 import androidx.compose.ui.text.font.FontWeight
@@ -166,6 +169,8 @@ fun RidePreview(state: RideUi.Preview, session: RideSession) {
     DisposableEffect(session) { onDispose { session.stopPreview() } }
     val hotPoints = remember(plan) { exerciseHotPoints(plan.workout) }
     val totalS = segments.sumOf { it.seconds.toInt() }
+    // one call per plan (and per rider): each part's watts and course speed at steady state
+    val courseParts = remember(plan.workout, settings.rider) { exerciseCourseParts(plan.workout, settings.rider) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(plan.workout.name, style = MaterialTheme.typography.headlineSmall)
         plan.aiProblem?.let { RideProblem(it) }
@@ -194,6 +199,8 @@ fun RidePreview(state: RideUi.Preview, session: RideSession) {
         segments.forEachIndexed { i, segment ->
             SegmentRow(
                 segment, settings.bike,
+                course = courseParts.firstOrNull { it.segmentIndex.toInt() == i }.takeIf { settings.rideBigNumber == BigNumber.WATTS },
+                miles = settings.usesMiles(),
                 // the songs of this part, with their place in the plan (the swap names a song by it)
                 plan.songs.withIndex().filter { it.value.segmentIndex.toInt() == i },
                 swappable = settings.rideSwap && rebuilding == null, swapping = swapping, onSwap = { session.swapSong(it, false) },
@@ -252,6 +259,8 @@ private val COVER_SIZE = 40.dp
 private fun SegmentRow(
     segment: RideSegment,
     bike: BikeProfile,
+    course: PartCourse?,
+    miles: Boolean,
     songs: List<IndexedValue<PlannedSong>>,
     swappable: Boolean,
     swapping: Int?,
@@ -270,6 +279,14 @@ private fun SegmentRow(
                     stringResource(R.string.ex_segment_line_unit, clock(segment.seconds.toInt()), shownRange(segment, bike), segment.effort.toInt()),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (course != null && course.powerW > 0u) {
+                // the watts to hold and the speed they give on this part; a sprint block adds its rest
+                val rest = if (course.restPowerW > 0u) " · " + stringResource(R.string.ex_part_rest_watts, course.restPowerW.toInt()) else ""
+                Text(
+                    stringResource(R.string.ex_part_watts_speed, course.powerW.toInt(), courseSpeedText(course.speedKph, miles)) + rest,
+                    style = MaterialTheme.typography.titleSmall, color = zone,
                 )
             }
             songs.forEach { (index, song) ->

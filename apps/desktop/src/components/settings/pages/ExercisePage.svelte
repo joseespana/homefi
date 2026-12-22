@@ -11,6 +11,7 @@
     EX_MINUTES,
     EX_NOTICE_S,
     EX_PULSE_OFFSET_MS,
+    EX_RIDER,
     EX_RESISTANCE_LEVELS,
     EX_TOLERANCE_RPM,
     EX_TV_DISPLAY_AUTO,
@@ -19,17 +20,21 @@
     STYLE_INFO,
     exerciseApi,
     exerciseSettingsOf,
+    type BigNumber,
     type ConsoleUnit,
     type CourseLook,
     type CourseRider,
     type ExerciseSettings,
     type MonitorView,
     type PresetId,
+    type RiderLevel,
     type PulseStyle,
     type SourcesMode,
     type TvAudio,
   } from "../../../lib/exercise-api";
   import type { Settings } from "../../../lib/api";
+  import { BIG_NUMBERS, RIDER_LEVELS, weightIn, weightText, weightToKg } from "../../../lib/rider";
+  import { riderFtp } from "../../../lib/riderFtp.svelte";
   import { useSettings } from "../model.svelte";
   import ActionRow from "../ActionRow.svelte";
   import FieldRow from "../FieldRow.svelte";
@@ -84,6 +89,26 @@
     { id: "phone", label: "Here", hint: "Pictures only on the TV; the music stays on this computer" },
   ];
 
+  const LEVELS: SegmentOption<RiderLevel>[] = RIDER_LEVELS.map((l) => ({ id: l.id, label: l.label, hint: l.hint }));
+  const BIGS: SegmentOption<BigNumber>[] = BIG_NUMBERS.map((b) => ({ id: b.id, label: b.label, hint: b.hint }));
+
+  // the rider: the level and the weight set the watts of every part; FTP is optional (0 = estimated)
+  const rider = $derived(e.rider);
+  const saveRider = (patch: Partial<ExerciseSettings["rider"]>) => save({ rider: { ...rider, ...patch }, rider_asked: true });
+  const ftp = riderFtp(() => rider);
+  const miles = $derived(e.bike.console === "mph");
+  const weightUnit = $derived(miles ? "lb" : "kg");
+  const weightField = $derived(weightIn(rider.weight_kg, miles));
+  const saveWeight = (value: string) => {
+    const n = Number(value);
+    if (Number.isFinite(n) && n > 0) saveRider({ weight_kg: Math.min(EX_RIDER.weight.max, Math.max(EX_RIDER.weight.min, weightToKg(n, miles))) });
+  };
+  const saveFtp = (value: string) => {
+    const n = Math.round(Number(value));
+    // empty or 0 goes back to the estimate; the core also drops what is out of range
+    saveRider({ ftp_w: value.trim() === "" || !Number.isFinite(n) || n <= 0 ? 0 : Math.min(EX_RIDER.ftp.max, Math.max(EX_RIDER.ftp.min, n)) });
+  };
+
   const seconds = (n: number) => `${n} s`;
   const lyricsOffset = $derived(settings.room.lyrics_offset_ms ?? 0);
   const offsetLabel = (n: number) => (n === 0 ? "0 ms" : `${n > 0 ? "+" : "−"}${Math.abs(n)} ms`);
@@ -110,12 +135,17 @@
 
 <SettingsGroup title="Ride">
   <SwitchRow label="Exercise in the sidebar" hint="The button that opens Exercise. While a ride is on it stays." checked={e.show_entry} onchange={(show_entry) => save({ show_entry })} />
-  <SwitchRow label="Beginner mode" hint="Gentler limits: a calmer pace, lower effort, shorter sprints with more rest." checked={e.beginner_mode} onchange={(beginner_mode) => save({ beginner_mode })} />
   <SegmentedRow label="Default style" hint="What the setup starts with." options={STYLES} value={e.default_preset} onchange={(default_preset) => save({ default_preset })} />
   <SliderRow label="Default length" hint="What the setup starts with." min={EX_MINUTES.min} max={EX_MINUTES.max} step={EX_MINUTES.step} value={e.ride_minutes} format={(n) => `${n} min`} onchange={(ride_minutes) => save({ ride_minutes })} />
 </SettingsGroup>
 
-<SettingsGroup title="My bike" description="So targets read the way your console does. Without it, everything is in RPM.">
+<SettingsGroup title="Rider" description="Every part of a ride asks for watts to hold: you choose the resistance on your bike that gets you there. Your level and weight set how many.">
+  <SegmentedRow label="Level" options={LEVELS} value={rider.level} onchange={(level) => saveRider({ level })} />
+  <FieldRow label="Weight ({weightUnit})" hint={`${weightText(rider.weight_kg, miles)}. The unit follows your console: pounds for mph.`} type="number" inputmode="numeric" min={weightIn(EX_RIDER.weight.min, miles)} max={weightIn(EX_RIDER.weight.max, miles)} width="110px" mono value={weightField} onchange={saveWeight} />
+  <FieldRow label="Power at threshold (FTP)" hint={rider.ftp_w > 0 ? "Your own number. Empty it to go back to the estimate." : `Optional, in watts. Estimated ≈ ${ftp.w} W from your level and weight.`} type="number" inputmode="numeric" min={EX_RIDER.ftp.min} max={EX_RIDER.ftp.max} width="110px" mono placeholder={ftp.w > 0 ? String(ftp.w) : ""} value={rider.ftp_w > 0 ? rider.ftp_w : ""} onchange={saveFtp} />
+</SettingsGroup>
+
+<SettingsGroup title="My bike" description="For consoles that show speed or RPM. Targets stay in watts; this only changes the cadence and the knob hint.">
   <SegmentedRow label="The console shows" options={CONSOLES} value={bike.console} onchange={(console) => saveBike({ console })} />
   <SliderRow label="Resistance levels" hint="How many positions your knob has. 0 if you don't know: effort shows as 1 to 10 only." min={EX_RESISTANCE_LEVELS.min} max={EX_RESISTANCE_LEVELS.max} step={1} value={bike.resistance_levels} format={(n) => (n === 0 ? "Don't know" : `${n} levels`)} onchange={(resistance_levels) => saveBike({ resistance_levels })} />
   <ActionRow label="Match my console’s speed" hint={!canCalibrate ? "Choose km/h or mph above first." : bike.kph_per_rpm > 0 ? `Set up: ${factorText(bike.kph_per_rpm)}.` : "Not set up yet: targets show in RPM."} disabled={!canCalibrate}>
@@ -167,6 +197,11 @@
   <SwitchRow label="Summit times" hint="Marks the tallest summits with the time you reach them." checked={e.course_summits} onchange={(course_summits) => save({ course_summits })} />
 </SettingsGroup>
 
+<SettingsGroup title="Ride screen">
+  <SegmentedRow label="Big number on the ride" hint="What the ring shows big. Watts keeps the cadence underneath." options={BIGS} value={e.ride_big_number} onchange={(ride_big_number) => save({ ride_big_number })} />
+  <SwitchRow label="Course speed on the map" hint="The speed and the grade the watts give on the course, over the mountain. Follows your console: mph or km/h." checked={e.show_course_speed} onchange={(show_course_speed) => save({ show_course_speed })} />
+</SettingsGroup>
+
 <SettingsGroup title="Screen">
   <SwitchRow label="Karaoke in the ride" hint="The song's lyrics, filling as they are sung, where the mountain goes. The mic on the map switches during the ride." checked={e.ride_karaoke} onchange={(ride_karaoke) => save({ ride_karaoke })} />
   <SwitchRow label="Ride in fullscreen" hint="The ride fills the whole screen when it starts. F or the button on the ride switches it." checked={e.ride_fullscreen} onchange={(ride_fullscreen) => save({ ride_fullscreen })} />
@@ -197,7 +232,7 @@
     <button class="btn tonal" type="button" disabled={!e.health_notice_seen} onclick={() => save({ health_notice_seen: false })}>Show it again</button>
   </ActionRow>
   <ActionRow label="Back to the defaults" hint="Every Exercise option as HomeFi ships it (the health notice stays accepted).">
-    <button class="btn tonal" type="button" onclick={() => save({ ...DEFAULT_EXERCISE_SETTINGS, health_notice_seen: e.health_notice_seen })}>Reset Exercise settings</button>
+    <button class="btn tonal" type="button" onclick={() => save({ ...DEFAULT_EXERCISE_SETTINGS, health_notice_seen: e.health_notice_seen, rider_asked: e.rider_asked })}>Reset Exercise settings</button>
   </ActionRow>
 </SettingsGroup>
 

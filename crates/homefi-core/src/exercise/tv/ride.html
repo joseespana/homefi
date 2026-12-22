@@ -986,6 +986,16 @@
     x.globalAlpha = blink; x.fillStyle = css(zc); x.strokeStyle = "rgba(4,6,18,0.6)"; x.lineWidth = 1.5;
     x.beginPath(); x.arc(xr, yr, dr, 0, TAU); x.fill(); x.stroke();
     x.fillStyle = "#fff"; x.beginPath(); x.arc(xr, yr, dr * 0.5, 0, TAU); x.fill(); x.globalAlpha = 1;
+    // the course speed: a small pill over the rider, kept inside the panel
+    if (p.speed && H >= MINI_H) {
+      var sfs = clamp(H * 0.055, 10, 17) * TEXT_BOOST, sph = sfs * 1.6;
+      x.font = "800 " + sfs + "px " + FONT; x.textAlign = "center"; x.textBaseline = "middle";
+      var spw = x.measureText(p.speed).width + sfs * 1.2, spx = clamp(xr - spw / 2, 3, Math.max(3, W - spw - 3)), spy = Math.max(2, yr - dr * 5.5 - sph);
+      x.fillStyle = "rgba(6,8,15,0.82)"; x.strokeStyle = css(zc, 0.9); x.lineWidth = 1.2;
+      x.beginPath(); x.moveTo(spx + sph / 2, spy); x.lineTo(spx + spw - sph / 2, spy); x.arc(spx + spw - sph / 2, spy + sph / 2, sph / 2, -HALF_PI, HALF_PI);
+      x.lineTo(spx + sph / 2, spy + sph); x.arc(spx + sph / 2, spy + sph / 2, sph / 2, HALF_PI, HALF_PI * 3); x.closePath(); x.fill(); x.stroke();
+      x.fillStyle = "#fff"; x.fillText(p.speed, spx + spw / 2, spy + sph / 2 + 0.5);
+    }
     // time ticks
     var steps = [60, 120, 300, 600, 900, 1200, 1800], step = 1800;
     for (i = 0; i < steps.length; i++) { if (tot / steps[i] <= 9) { step = steps[i]; break; } }
@@ -1006,6 +1016,16 @@
     return -1;
   }
   var courseKey = "", built = { ck: "", sk: "" };
+  // the course speed by the rider: the app's last speed lags toward its target with the core's 4 s time constant, so
+  // between two polls the number glides instead of jumping (the same closed form as the core's course module)
+  var SPEED_TAU_MS = 4000, KPH_PER_MPH = 1.609344;
+  function speedLabel(f, done) {
+    var c = f.ride && f.ride.course, unit = f.text && f.text.speed ? f.text.speed.split(" ")[1] : "";
+    if (done || !c || !unit) { return ""; }
+    var gone = f.playing && !f.paused ? clamp(position() - f.ride.pulse.song_position_ms, 0, STALE_MS) : 0;
+    var kph = c.target_speed_kph + (c.speed_kph - c.target_speed_kph) * Math.exp(-gone / SPEED_TAU_MS);
+    return Math.round(unit === "mph" ? kph / KPH_PER_MPH : kph) + " " + unit;
+  }
   function drawCourse(f, seconds, done, nextIx) {
     var points = f.profile || [], tot = points.length ? points[points.length - 1].t_s : 0, shown = tot > 0;
     setS(el.panel, "display", shown ? "block" : "none");
@@ -1022,11 +1042,12 @@
     var pin = np ? (KIND_NAMES[np.kind] || "") + "  " + word("in") + " " + mmss(np.start_s * 1000 - seconds * 1000) : "";
     // nothing moves by itself when calm (motion off, reduced, or paused): redraw only when what it shows changes
     var calm = reduced || !f.playing || f.paused;
-    var sig = ck + "|" + built.sk + "|" + (summits ? 1 : 0) + "|" + (done ? "d" : f.ride.segment_index) + "|" + ni + "|" + Math.floor(seconds) + "|" + pin + "|" + f.course_rider + "|" + (f.hot_points ? f.hot_points.length : 0);
+    var speedText = speedLabel(f, done);
+    var sig = ck + "|" + speedText + "|" + built.sk + "|" + (summits ? 1 : 0) + "|" + (done ? "d" : f.ride.segment_index) + "|" + ni + "|" + Math.floor(seconds) + "|" + pin + "|" + f.course_rider + "|" + (f.hot_points ? f.hot_points.length : 0);
     if (calm ? sig === cv.lastSig : now - cv.lastDraw < COURSE_FRAME_MS) { return; }
     cv.lastSig = sig; cv.lastDraw = now;
     paintCourse({ look: look, summits: summits, ridden: done ? tot : seconds, done: done, nextIx: ni, pin: pin, clock: calm ? null : now / 1000,
-      hot: f.hot_points || [], rider: f.course_rider === "dot" || f.course_rider === "bike" ? f.course_rider : "homefito", paused: !!(f.paused || !f.playing) });
+      speed: speedText, hot: f.hot_points || [], rider: f.course_rider === "dot" || f.course_rider === "bike" ? f.course_rider : "homefito", paused: !!(f.paused || !f.playing) });
     setA(el.course, "aria-label", document.title + ", " + (f.text && f.text.segment ? f.text.segment + ", " : "") + clock(done ? tot : seconds) + " / " + clock(tot));
   }
 
@@ -1182,14 +1203,17 @@
     el.position.lastChild.textContent = alternating ? word("hint") : frame.text.position;
     setS(el.position, "color", standing ? "#ffc58a" : "#cfe3ff");
 
-    // the target in the unit of the rider's console: a speed gets the cadence underneath ("≈ 75 RPM"), RPM keeps its range
-    var sh = ride.shown, speed = !!(sh && sh.unit && sh.unit !== "rpm");
-    var rpm = speed ? sh.value.toFixed(1) : String(ride.target_rpm);
+    // watts first (the ride asks for power; the cadence goes under it), unless the rider chose the cadence or this
+    // server is older and sends no course: then the target in the unit of the console as before (a speed gets the
+    // cadence underneath, RPM keeps its range)
+    var watts = frame.big_number !== "cadence" && ride.power && ride.course && ride.power.watts > 0;
+    var sh = ride.shown, speed = !watts && !!(sh && sh.unit && sh.unit !== "rpm");
+    var rpm = watts ? String(ride.power.watts) : speed ? sh.value.toFixed(1) : String(ride.target_rpm);
     setT(el.rpm, rpm);
     el.rpm.className = rpm.length >= 3 ? "three" : "";
-    setT(el.unit, speed ? (frame.text.unit || UNIT_LABELS[sh.unit] || word("rpm")) : word("rpm"));
-    var same = ride.range.min_rpm === ride.range.max_rpm;
-    var rangeLine = speed ? "≈ " + ride.target_rpm + " " + word("rpm") : same ? "" : ride.range.min_rpm + "–" + ride.range.max_rpm;
+    var same = ride.range.min_rpm === ride.range.max_rpm, wattRange = watts ? ride.power.min_w + "–" + ride.power.max_w + " W" : "";
+    setT(el.unit, watts ? wattRange : speed ? (frame.text.unit || UNIT_LABELS[sh.unit] || word("rpm")) : word("rpm"));
+    var rangeLine = watts ? "≈ " + ride.target_rpm + " " + word("rpm") : speed ? "≈ " + ride.target_rpm + " " + word("rpm") : same ? "" : ride.range.min_rpm + "–" + ride.range.max_rpm;
     setT(el.rangeText, rangeLine);
     setS(el.range, "display", rangeLine ? "block" : "none");
     gauge(ride);

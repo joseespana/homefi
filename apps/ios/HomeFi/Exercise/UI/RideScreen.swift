@@ -178,7 +178,7 @@ struct RideScreen: View {
                 // the part's time left right under the target: in sight with the mountain or the lyrics
                 PartClock(v: v, size: clockSize)
                 EffortLine(v: v, zone: zone)
-                NextCard(frame: current)
+                NextCard(frame: current, bigNumber: settings.rideBigNumber)
                 PositionAndSong(frame: current, swap: swap)
                 Spacer(minLength: 0)
             }
@@ -187,7 +187,7 @@ struct RideScreen: View {
                 TopRow(frame: current, zone: zone, showClock: false, onHide: { ride.close() }) {
                     if !settings.rideBigControls { IconControls(actions: actions) }
                 }
-                MountainBlock(plan: plan, hotPoints: hotPoints, frame: current, haptic: settings.hapticCues, karaoke: settings.rideKaraoke, onToggleKaraoke: toggleKaraoke)
+                MountainBlock(plan: plan, hotPoints: hotPoints, frame: current, haptic: settings.hapticCues, karaoke: settings.rideKaraoke, speedText: courseSpeedLine(current.view.course, settings), onToggleKaraoke: toggleKaraoke)
             }
             .frame(maxWidth: .infinity)
             .layoutPriority(0.5)
@@ -211,8 +211,8 @@ struct RideScreen: View {
                     RideRing(frame: current, settings: settings, zone: zone, size: ring)
                     EffortLine(v: v, zone: zone)
                     PositionAndSong(frame: current, swap: swap)
-                    NextCard(frame: current)
-                    MountainBlock(plan: plan, hotPoints: hotPoints, frame: current, haptic: settings.hapticCues, karaoke: settings.rideKaraoke, onToggleKaraoke: toggleKaraoke)
+                    NextCard(frame: current, bigNumber: settings.rideBigNumber)
+                    MountainBlock(plan: plan, hotPoints: hotPoints, frame: current, haptic: settings.hapticCues, karaoke: settings.rideKaraoke, speedText: courseSpeedLine(current.view.course, settings), onToggleKaraoke: toggleKaraoke)
                         .frame(height: mountain + progressRow)
                 }
                 .padding(screenPad)
@@ -346,6 +346,7 @@ private struct SongLine: View {
 /// change it fills with the colour and counts down ("Jumps in 0:10"); a screen reader announces it then.
 private struct NextCard: View {
     let frame: RideSession.Frame
+    let bigNumber: BigNumber
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -354,7 +355,11 @@ private struct NextCard: View {
             let zone = next.kind.zoneColor(scheme)
             let soon = v.notice
             let shape = RoundedRectangle(cornerRadius: 12)
-            let line = ex("ex_next_line_unit", next.shown.withUnit, next.position.displayName)
+            // "≈ 197 W · 62 RPM · Standing" in the watts mode
+            let target = bigNumber == .watts
+                ? ex("ex_stat_power_value", Int(next.powerW)) + " · " + "\(next.targetRpm) " + ex("ex_rpm")
+                : next.shown.withUnit
+            let line = ex("ex_next_line_unit", target, next.position.displayName)
             let announce = ex("ex_next_in", next.kind.displayName, rideClock(Int(v.remainingS)), Int(next.shown.rpm))
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -382,8 +387,8 @@ private struct NextCard: View {
     }
 }
 
-/// The big target inside the beat pulse: RPM, or the bike's speed with "≈ N RPM" under it once calibrated. In a sprint
-/// block the work or rest cadence and GO / REST.
+/// The big number inside the beat pulse: the watts to hold with "140-160 W · ≈ 92 RPM" under it, or (cadence mode) the
+/// RPM, or the bike's speed with "≈ N RPM" under it once calibrated. In a sprint block the work or rest target and GO / REST.
 private struct RideRing: View {
     let frame: RideSession.Frame
     let settings: ExerciseSettings
@@ -395,12 +400,16 @@ private struct RideRing: View {
         let v = frame.view
         let phase = v.interval?.phase
         let tint = phase == .rest ? SegmentKind.recovery.zoneColor(scheme) : zone
-        let speed = v.shown.unit != .rpm
-        let digits = v.shown.valueText
-        let unitText = v.shown.unit.displayName
-        let description = speed
-            ? ex("ex_target_speed", digits, unitText, Int(v.shown.rpm))
-            : ex("ex_target_rpm", Int(v.targetRpm))
+        let watts = settings.rideBigNumber == .watts
+        let speed = !watts && v.shown.unit != .rpm
+        let digits = watts ? "\(v.power.watts)" : v.shown.valueText
+        let unitText = watts ? ex("ex_unit_w") : v.shown.unit.displayName
+        let under: String? = watts
+            ? ex("ex_ring_watts_range", Int(v.power.minW), Int(v.power.maxW), Int(v.targetRpm))
+            : (speed ? ex("ex_ring_approx_rpm", Int(v.shown.rpm)) : nil)
+        let description = watts
+            ? ex("ex_target_watts", Int(v.power.watts), Int(v.power.minW), Int(v.power.maxW))
+            : (speed ? ex("ex_target_speed", digits, unitText, Int(v.shown.rpm)) : ex("ex_target_rpm", Int(v.targetRpm)))
         let unitSize = min(max(ringUnitPerRing * size, 12), 16)
         let digitSize = speed ? speedPerRing * size : (digits.count > 2 ? rpmSizeThreeDigits : rpmSize) * size / ringReference
         BeatPulse(
@@ -417,9 +426,10 @@ private struct RideRing: View {
                 Text(digits).font(.system(size: digitSize, weight: .heavy)).monospacedDigit()
                     .foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.5)
                 Text(unitText).font(.system(size: unitSize)).foregroundStyle(.secondary)
-                if speed {
-                    Text(ex("ex_ring_approx_rpm", Int(v.shown.rpm)))
+                if let under {
+                    Text(under)
                         .font(.system(size: min(max(ringSmallPerRing * size, 12), 18), weight: .medium)).foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.6)
                 }
             }
             .padding(size * 0.14)
@@ -463,6 +473,8 @@ private struct MountainBlock: View {
     let frame: RideSession.Frame
     let haptic: Bool
     let karaoke: Bool
+    /// "31 km/h · 5 %": the course speed on the mountain (nil when it is off).
+    let speedText: String?
     let onToggleKaraoke: () -> Void
     @Environment(\.colorScheme) private var scheme
 
@@ -483,6 +495,14 @@ private struct MountainBlock: View {
                 KaraokeToggle(on: karaoke, zone: zone, size: iconControl) { onToggleKaraoke() }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 StepChip(step: v.step, zone: zone, haptic: haptic).padding(.top, 8)
+                if let speedText {
+                    Text(speedText)
+                        .font(.system(size: 13, weight: .bold)).monospacedDigit().foregroundStyle(zone).lineLimit(1)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.top, 8)
+                }
             }
             .frame(maxHeight: .infinity)
             HStack(spacing: 8) {

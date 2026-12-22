@@ -9,6 +9,8 @@
 //   ?exunseen  the health notice not seen yet     ?exdarkoff  ride screen follows the theme
 //   ?exrides  five saved rides in "My rides" (opens that tab; ?exrides=empty opens it with none)
 //   ?exrpm  the bike console shows RPM (default in the mock: km/h, calibrated)   ?exswap  swap button opens a confirm in the ride
+//   ?exrider=medium|advanced  the rider's level (default beginner)   ?exriderask  "Which rider are you?" opens (default: already asked)
+//   ?big=cadence  the ring shows the cadence big instead of the watts   ?exnospeed  no course speed on the map   ?exmph  a console in mph
 //   ?expulse=bar|flash  the beat pulse style      ?aikey  AI on (otherwise the setup shows "No AI")
 import type {
   BeatRatio,
@@ -19,7 +21,9 @@ import type {
   ExerciseState,
   ExerciseTurn,
   HotPoint,
+  PartCourse,
   PlannedSong,
+  PowerTarget,
   PresetView,
   ProfilePoint,
   RideBuilt,
@@ -29,6 +33,8 @@ import type {
   RideRequest,
   RideTick,
   RideView,
+  RiderLevel,
+  RiderProfile,
   SavedRide,
   Segment,
   SegmentKind,
@@ -55,14 +61,17 @@ let settings: ExerciseSettings = {
   ride_always_dark: !url.has("exdarkoff"),
   pulse_style: url.get("expulse") === "bar" ? "bar" : url.get("expulse") === "flash" ? "flash" : "ring",
   tv_audio: "phone",
+  rider: { weight_kg: 75, level: (["medium", "advanced"] as const).find((l) => l === url.get("exrider")) ?? "beginner", ftp_w: 0 },
+  rider_asked: !url.has("exriderask"),
+  ride_big_number: url.get("big") === "cadence" ? "cadence" : "watts",
+  show_course_speed: !url.has("exnospeed"),
   course_look: url.get("exlook") === "alpine" ? "alpine" : url.get("exlook") === "stage" ? "stage" : "ribbon",
   course_summits: url.has("exsummits"),
   // the mock's bike: a km/h console, 8 resistance levels, calibrated (1 RPM = 0.24 km/h)
-  bike: url.has("exrpm") ? { console: "rpm", resistance_levels: 8, kph_per_rpm: 0 } : { console: "kph", resistance_levels: 8, kph_per_rpm: 0.24 },
+  bike: url.has("exrpm") ? { console: "rpm", resistance_levels: 8, kph_per_rpm: 0 } : url.has("exmph") ? { console: "mph", resistance_levels: 8, kph_per_rpm: 0.24 } : { console: "kph", resistance_levels: 8, kph_per_rpm: 0.24 },
 };
 const MPH_PER_KPH = 1 / 1.609344;
 const LEVEL_RPM = 80;
-const TYPICAL_KPH_PER_RPM = 0.25;
 const LEVEL_MAX_EFFORT = 10;
 
 // ------------------------------------------------------------------ the plan
@@ -92,25 +101,98 @@ const SEGMENTS: Segment[] = [
   seg("cool_down", 150, 60, 70, 2),
 ];
 
-/** homefi_core::exercise::profile::grade, for the mock's drawing. */
-const GRADE: Record<SegmentKind, (effort: number) => number> = {
-  warm_up: (e) => 0.15 * Math.max(0, (e - 3) / 7),
-  seated_flat: (e) => 0.3 * Math.max(0, (e - 3) / 7),
-  seated_climb: (e) => Math.max(0, (e - 3) / 7),
-  standing_climb: (e) => 1.2 * Math.max(0, (e - 3) / 7),
-  jumps: (e) => 0.6 * Math.max(0, (e - 3) / 7),
-  sprint: (e) => 0.9 * Math.max(0, (e - 3) / 7),
-  recovery: () => -0.5,
-  cool_down: () => -0.6,
-};
+// ---- the mock's copy of homefi_core::exercise::power (zones, grades, José's physics): the core is the truth
+const ZONE_PCT_FTP = [35, 45, 55, 65, 80, 92, 105, 120, 140, 175];
+const FTP_W_PER_KG: Record<RiderLevel, number> = { beginner: 1.75, medium: 2.5, advanced: 3.5 };
+const BIKE_KG = 10;
+const SPRINT_REST_EFFORT = 3;
+const MAX_DESCENT_KPH = 55;
+const clampN = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+const ftpOf = (r: RiderProfile) => (r.ftp_w >= 50 && r.ftp_w <= 600 ? r.ftp_w : Math.round(r.weight_kg * FTP_W_PER_KG[r.level]));
+const to5 = (w: number) => Math.round(w / 5) * 5;
+function powerTarget(r: RiderProfile, effort: number): PowerTarget {
+  const pct = ZONE_PCT_FTP[clampN(effort, 1, 10) - 1];
+  const watts = Math.round((ftpOf(r) * pct) / 100);
+  return { watts, min_w: to5(watts * 0.92), max_w: to5(watts * 1.08), pct_ftp: pct };
+}
+function gradeOf(kind: SegmentKind, effort: number): number {
+  const e = clampN(effort, 1, 10);
+  switch (kind) {
+    case "seated_climb": return clampN(e - 2, 3, 8);
+    case "standing_climb": return clampN(e - 1, 4, 8);
+    case "jumps": return clampN(e - 3, 2, 4);
+    case "recovery":
+    case "cool_down": return -clampN(6 - e, 3, 6);
+    default: return 0;
+  }
+}
+function speedOf(watts: number, mass: number, gradePct: number): number {
+  const g = gradePct / 100;
+  const slope = mass * 9.81 * (g + 0.005);
+  const drag = 0.5 * 1.225 * 0.32;
+  let lo = slope < 0 ? Math.min(30, Math.sqrt(-slope / drag)) : 0;
+  let hi = 30;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (mid * (slope + drag * mid * mid) < watts) lo = mid;
+    else hi = mid;
+  }
+  return Math.min(MAX_DESCENT_KPH, ((lo + hi) / 2) * 3.6);
+}
+/** The part's demands `posS` seconds in: effort (steps), and a sprint block's rest. */
+function demandAt(s: Segment, posS: number): { effort: number; grade: number } {
+  let effort = effortAt(s, posS);
+  if (s.interval) {
+    const cycle = s.interval.work_s + s.interval.rest_s;
+    const round = Math.floor(posS / cycle);
+    if (round >= s.interval.rounds || posS % cycle >= s.interval.work_s) effort = SPRINT_REST_EFFORT;
+  }
+  return { effort, grade: gradeOf(s.kind, effort) };
+}
+/** The course at `tS` seconds, without the 4 s lag of the core: speed, distance and watts averaged so far. */
+function courseAt(segments: readonly Segment[], rider: RiderProfile, tS: number): { grade_pct: number; speed_kph: number; distance_km: number; average_w: number } {
+  const mass = rider.weight_kg + BIKE_KG;
+  let start = 0;
+  let km = 0;
+  let wattSeconds = 0;
+  let now = { grade_pct: 0, speed_kph: 0 };
+  for (const s of segments) {
+    const upto = Math.min(s.seconds, Math.max(0, Math.floor(tS - start)));
+    for (let sec = 0; sec <= upto && sec < s.seconds; sec++) {
+      const d = demandAt(s, sec);
+      const w = powerTarget(rider, d.effort).watts;
+      const v = speedOf(w, mass, d.grade);
+      if (sec < upto) {
+        km += v / 3600;
+        wattSeconds += w;
+      } else if (tS >= start && tS < start + s.seconds) now = { grade_pct: d.grade, speed_kph: v };
+    }
+    start += s.seconds;
+  }
+  const done = Math.min(tS, start);
+  return { ...now, distance_km: km, average_w: done > 0 ? Math.round(wattSeconds / done) : 0 };
+}
+function partsOf(segments: readonly Segment[], rider: RiderProfile): PartCourse[] {
+  const mass = rider.weight_kg + BIKE_KG;
+  return segments.map((s, i) => {
+    const w = powerTarget(rider, s.effort).watts;
+    const restW = s.interval ? powerTarget(rider, SPRINT_REST_EFFORT).watts : 0;
+    return { segment_index: i, power_w: w, speed_kph: speedOf(w, mass, gradeOf(s.kind, s.effort)), grade_pct: gradeOf(s.kind, s.effort), rest_power_w: restW, rest_speed_kph: s.interval ? speedOf(restW, mass, 0) : 0 };
+  });
+}
+
 function profileOf(segments: Segment[]): ProfilePoint[] {
+  // the slope is the core's grade, with a point at every resistance step
   const raw: [number, number][] = [[0, 0]];
   let t = 0;
   let e = 0;
   for (const s of segments) {
+    const marks = [0, ...(s.steps ?? []).map((st) => st.at_s), s.seconds];
+    for (let k = 1; k < marks.length; k++) {
+      e += gradeOf(s.kind, effortAt(s, marks[k - 1])) * (marks[k] - marks[k - 1]);
+      raw.push([t + marks[k], e]);
+    }
     t += s.seconds;
-    e += GRADE[s.kind](s.effort) * s.seconds;
-    raw.push([t, e]);
   }
   const lo = Math.min(...raw.map((r) => r[1]));
   const hi = Math.max(...raw.map((r) => r[1]));
@@ -156,7 +238,7 @@ function planFor(request: RideRequest): RidePlan {
     version: 1,
     workout: { version: 1, id: "ride-mock", name: `Easy ${request.minutes}`, sport: "indoor_cycling", segments: SEGMENTS, origin: { kind: "preset" } },
     songs: SONGS,
-    notes: ["No song fit the Recovery part, so it uses the metronome.", "Beginner mode kept the standing climb at 60 RPM or more."],
+    notes: ["No song fit the Recovery part, so it uses the metronome.", "A beginner's ride keeps the standing climb at 60 RPM or more."],
     cues: { countdown_seconds: settings.countdown_seconds, notice_seconds: settings.segment_notice_seconds },
     wish: request.wish,
     profile: profileOf(SEGMENTS),
@@ -200,10 +282,10 @@ function levelOf(bike: BikeProfile, effort: number, rpm: number): number | null 
   return Math.min(bike.resistance_levels, Math.max(1, Math.round((load * bike.resistance_levels) / LEVEL_MAX_EFFORT)));
 }
 /** homefi_core::exercise::recap (the mock's own copy; a sprint block counts at its work cadence) */
-function recapOf(segments: readonly Segment[], bike: BikeProfile, elapsedS: number): RideRecap {
+function recapOf(segments: readonly Segment[], bike: BikeProfile, rider: RiderProfile, elapsedS: number): RideRecap {
   const total = segments.reduce((n, s) => n + s.seconds, 0);
   const elapsed = Math.min(elapsedS, total);
-  const out: RideRecap = { completed: total > 0 && elapsed >= total, elapsed_s: elapsed, total_s: total, parts_done: 0, parts_total: segments.length, climbs_done: 0, sprints_done: 0, distance: 0, miles: bike.console === "mph", calibrated: bike.kph_per_rpm > 0, average_rpm: 0 };
+  const out: RideRecap = { completed: total > 0 && elapsed >= total, elapsed_s: elapsed, total_s: total, parts_done: 0, parts_total: segments.length, climbs_done: 0, sprints_done: 0, distance: 0, miles: bike.console === "mph", average_w: 0, average_rpm: 0 };
   let start = 0;
   let turns = 0;
   for (const s of segments) {
@@ -216,7 +298,9 @@ function recapOf(segments: readonly Segment[], bike: BikeProfile, elapsedS: numb
     }
     start += s.seconds;
   }
-  const km = (turns * (bike.kph_per_rpm > 0 ? bike.kph_per_rpm : TYPICAL_KPH_PER_RPM)) / 3600;
+  const c = courseAt(segments, rider, elapsed);
+  const km = c.distance_km;
+  out.average_w = c.average_w;
   out.distance = Math.round((out.miles ? km * MPH_PER_KPH : km) * 10) / 10;
   out.average_rpm = elapsed > 0 ? Math.round(turns / elapsed) : 0;
   return out;
@@ -230,6 +314,11 @@ function hotPointsOf(segments: readonly Segment[]): HotPoint[] {
     start += s.seconds;
   }
   return out;
+}
+
+function courseView(segments: readonly Segment[], tS: number): RideView["course"] {
+  const c = courseAt(segments, settings.rider, tS);
+  return { grade_pct: c.grade_pct, speed_kph: c.speed_kph, target_speed_kph: c.speed_kph, distance_km: c.distance_km };
 }
 
 function viewAt(plan: RidePlan, index: number, posMs: number, finished = false): RideView {
@@ -272,6 +361,8 @@ function viewAt(plan: RidePlan, index: number, posMs: number, finished = false):
     target_rpm: center,
     range,
     shown: shownOf(settings.bike, range.min_rpm, range.max_rpm),
+    power: powerTarget(settings.rider, demandAt(s, posS).effort),
+    course: courseView(segments, t),
     level: levelOf(settings.bike, effort, midRpm(s)),
     level_count: levelOf(settings.bike, effort, midRpm(s)) === null ? 0 : settings.bike.resistance_levels,
     step: s.steps?.length ? { index: stepIx + 2, count: (s.steps?.length ?? 0) + 1, effort, next_in_s: s.steps?.[stepIx + 1] ? s.steps[stepIx + 1].at_s - posS : null } : null,
@@ -285,7 +376,7 @@ function viewAt(plan: RidePlan, index: number, posMs: number, finished = false):
     marker: { t_s: elapsed, elevation: marker },
     interval,
     notice: !finished && !!next && remaining <= plan.cues.notice_seconds,
-    next: next ? { kind: next.kind, position: next.position, target_rpm: Math.round((next.target.min_rpm + next.target.max_rpm) / 2), seconds: next.seconds, shown: shownOf(settings.bike, next.target.min_rpm, next.target.max_rpm), level: levelOf(settings.bike, next.effort, midRpm(next)) } : null,
+    next: next ? { kind: next.kind, position: next.position, target_rpm: Math.round((next.target.min_rpm + next.target.max_rpm) / 2), seconds: next.seconds, shown: shownOf(settings.bike, next.target.min_rpm, next.target.max_rpm), power_w: powerTarget(settings.rider, next.effort).watts, level: levelOf(settings.bike, next.effort, midRpm(next)) } : null,
     pulse: { source: planned?.pulse ?? "metronome", first_beat_ms: 180, beat_ms: beatMs, stroke_ms: beatMs / STROKES_PER_BEAT[ratio], ratio, song_position_ms: posMs },
     cues: finished ? [] : cuesOf(plan, i, posMs),
   };
@@ -524,7 +615,10 @@ export const exerciseMock = {
   handlers: {
     exercise_state: () => state(),
     exercise_hot_points: ({ workout }: { workout: { segments: Segment[] } }) => (settings.climb_steps > 0 ? hotPointsOf(workout.segments) : []),
-    exercise_recap: ({ workout, bike, elapsedS }: { workout: { segments: Segment[] }; bike: BikeProfile; elapsedS: number }) => recapOf(workout.segments, bike, elapsedS),
+    exercise_recap: ({ workout, bike, rider, elapsedS }: { workout: { segments: Segment[] }; bike: BikeProfile; rider: RiderProfile; elapsedS: number }) => recapOf(workout.segments, bike, rider, elapsedS),
+    exercise_course_parts: ({ workout, rider }: { workout: { segments: Segment[] }; rider: RiderProfile }) => partsOf(workout.segments, rider),
+    exercise_power_target: ({ rider, effort }: { rider: RiderProfile; effort: number }) => powerTarget(rider, effort),
+    exercise_rider_ftp: ({ rider }: { rider: RiderProfile }) => ftpOf(rider),
     exercise_shown_target: ({ bike, minRpm, maxRpm }: { bike: BikeProfile; minRpm: number; maxRpm: number }) => shownOf(bike, minRpm, maxRpm),
     exercise_calibrate: ({ console: unit, rpm, speed }: { console: string; rpm: number; speed: number }) => {
       const kph = unit === "mph" ? speed * 1.609344 : speed;

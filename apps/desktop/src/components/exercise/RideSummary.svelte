@@ -17,7 +17,8 @@
     recap
       ? [
           { label: "Time", value: clock(recap.elapsed_s) },
-          { label: `About, in ${recap.miles ? "miles" : "km"}`, value: `≈ ${recap.distance.toFixed(1)}` },
+          { label: `Course distance, in ${recap.miles ? "miles" : "km"}`, value: `≈ ${recap.distance.toFixed(1)}` },
+          { label: "Average power, in W", value: `≈ ${recap.average_w}` },
           { label: "Parts", value: `${recap.parts_done}/${recap.parts_total}` },
           { label: "Average cadence", value: `≈ ${recap.average_rpm}` },
           { label: "Climbs", value: String(recap.climbs_done) },
@@ -52,7 +53,7 @@
     {/each}
   </dl>
   <p class="guide">
-    The distance is an estimate from the cadence of each part{recap && !recap.calibrated ? " on a typical bike; set up your bike in Settings › Exercise to match your console" : ""}. A guide for effort, not a medical measurement.
+    The distance is on the ride's course, from the power asked of you. A guide for effort, not a medical measurement.
   </p>
 
   <div class="acts">

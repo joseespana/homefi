@@ -112,8 +112,7 @@
     <string name="ex_stat_parts_value">%1$d/%2$d</string>
     <string name="ex_stat_cadence">Cadencia promedio</string>
     <string name="ex_stat_cadence_value">≈ %1$d RPM</string>
-    <string name="ex_recap_note">La distancia es un cálculo aproximado según la cadencia de cada parte.</string>
-    <string name="ex_recap_note_typical">La distancia es un cálculo aproximado según la cadencia de cada parte en una bicicleta típica. Configura tu bicicleta en Ajustes › Ejercicio para que coincida con tu consola.</string>
+    <string name="ex_recap_note">La distancia es la del recorrido, según la potencia que se te pide. Una guía, no una medición.</string>
     <string name="ex_stat_time">Tiempo</string>
     <string name="ex_stat_songs">Canciones</string>
     <string name="ex_stat_climbs">Subidas</string>
@@ -136,8 +135,6 @@
     <string name="ex_set_group_ride">Rutina</string>
     <string name="ex_set_entry">Mostrar Entrenar en las pestañas</string>
     <string name="ex_set_entry_hint">La pestaña y la tarjeta en Inicio.</string>
-    <string name="ex_set_beginner">Modo principiante</string>
-    <string name="ex_set_beginner_hint">Ritmo más suave, sprints más cortos y menos esfuerzo máximo.</string>
     <string name="ex_set_style">Estilo por defecto</string>
     <string name="ex_set_minutes">Duración por defecto</string>
     <string name="ex_set_sources">Elegir canciones de</string>
@@ -248,7 +245,7 @@
     <string name="ex_mountain_steps">%1$d escalones de resistencia</string>
     <string name="ex_set_group_bike">Mi bici</string>
     <string name="ex_set_console">La consola muestra</string>
-    <string name="ex_set_console_hint">La unidad de las metas en el recorrido, el plan y la TV.</string>
+    <string name="ex_set_console_hint">Lo que muestra tu consola. Las metas siguen en vatios; esto es para consolas que muestran velocidad.</string>
     <string name="ex_console_rpm">RPM</string>
     <string name="ex_console_kph">km/h</string>
     <string name="ex_console_mph">mph</string>
@@ -314,4 +311,43 @@
     <string name="ex_preview_sharing">Mientras compartes la música no se pueden escuchar canciones sueltas.</string>
     <string name="ex_preview_failed">No se pudo reproducir esta canción. Revisa la conexión y vuelve a intentar.</string>
     <string name="ex_preview_loading">Cargando %1$s…</string>
+
+    <!-- Potencia y recorrido: el ciclista, los vatios a mantener, la velocidad del recorrido -->
+    <string name="ex_set_group_rider">Ciclista</string>
+    <string name="ex_set_level">Nivel</string>
+    <string name="ex_set_level_hint">Define los vatios que te pide HomeFi, la duración de los sprints y la dureza del esfuerzo máximo.</string>
+    <string name="ex_level_beginner">Principiante</string>
+    <string name="ex_level_medium">Medio</string>
+    <string name="ex_level_advanced">Avanzado</string>
+    <string name="ex_set_weight">Peso</string>
+    <string name="ex_set_weight_value">%1$d kg</string>
+    <string name="ex_set_weight_value_lb">%1$d lb</string>
+    <string name="ex_set_ftp">Potencia umbral (FTP)</string>
+    <string name="ex_set_ftp_estimated">Estimada ≈ %1$d W según tu nivel y peso</string>
+    <string name="ex_set_ftp_auto">Estimada</string>
+    <string name="ex_set_ftp_value">%1$d W</string>
+    <string name="ex_set_group_ride_screen">Pantalla del recorrido</string>
+    <string name="ex_set_big_number">Número grande del recorrido</string>
+    <string name="ex_set_big_number_hint">Los vatios a mantener, o la cadencia (la velocidad de tu consola una vez calibrada).</string>
+    <string name="ex_big_watts">Vatios</string>
+    <string name="ex_big_cadence">Cadencia</string>
+    <string name="ex_set_course_speed">Velocidad del recorrido en el mapa</string>
+    <string name="ex_set_course_speed_hint">La velocidad y la distancia que dan esos vatios en el recorrido dibujado.</string>
+    <string name="ex_target_watts">Mantén unos %1$d W (%2$d–%3$d), a unas %4$d RPM</string>
+    <string name="ex_watts_unit">W</string>
+    <string name="ex_watts_range">%1$d–%2$d W</string>
+    <string name="ex_watts_about">≈ %1$d W</string>
+    <string name="ex_course_speed_kph">%1$s km/h</string>
+    <string name="ex_course_speed_mph">%1$s mph</string>
+    <string name="ex_course_speed_cd">Velocidad del recorrido %1$s, pendiente %2$d por ciento</string>
+    <string name="ex_course_pill">%1$s · %2$d %%</string>
+    <string name="ex_part_watts_speed">≈ %1$d W · %2$s</string>
+    <string name="ex_part_rest_watts">descanso ≈ %1$d W</string>
+    <string name="ex_stat_power">Potencia media</string>
+    <string name="ex_stat_power_value">≈ %1$d W</string>
+    <string name="ex_rider_chip">%1$s · %2$s · FTP ≈ %3$d W</string>
+    <string name="ex_rider_chip_cd">Ciclista: cambia nivel y peso</string>
+    <string name="ex_ask_title">¿Qué ciclista eres?</string>
+    <string name="ex_ask_text">HomeFi te pide vatios que puedas mantener, según tu nivel y tu peso. Cámbialo cuando quieras en Ajustes › Entrenar.</string>
+    <string name="ex_ask_save">Guardar</string>
 </resources>

@@ -4,7 +4,9 @@
 //! no screen. Design: `docs/EXERCISE_PLAN.md`.
 //!
 //! - [`model`]: the workout, its segments and the request.
-//! - [`presets`]: the styles (any length) and the beginner caps.
+//! - [`presets`]: the styles (any length) and the caps of each rider level.
+//! - [`power`]: rider level and weight to FTP, effort to watts, kind to grade, watts and grade to speed;
+//!   [`course`]: the virtual course (speed and distance over the ride) built on it.
 //! - [`settings`]: every option, with defaults and ranges in one place; [`taste`]: artists to suggest.
 //! - [`bike`]: the rider's bike: the console's unit, resistance levels, speed calibration.
 //! - [`bpm`]: does a song's tempo fit a cadence? (1:1, half-time, double-time) and the widening ladder.
@@ -18,9 +20,11 @@ pub mod ai;
 pub mod bike;
 pub mod bpm;
 pub mod builder;
+pub mod course;
 pub mod cues;
 pub mod library;
 pub mod model;
+pub mod power;
 pub mod presets;
 pub mod preview;
 pub mod profile;
@@ -39,6 +43,7 @@ pub use builder::{
     build, build_with_memory, Analyzer, BuildContext, BuildMemory, CueSettings, PlannedSong, PulseSource, RideBuilt,
     RidePlan, RideProgress, BUILD_DEADLINE,
 };
+pub use course::{parts as course_parts, state_at as course_at, CourseView, PartCourse};
 pub use cues::{schedule, CueKind};
 pub use library::{auto_name, export_ride, import_ride, RideStore, RideSummary, SavedRide, SAVED_RIDE_FORMAT_VERSION};
 pub use model::{
@@ -46,7 +51,10 @@ pub use model::{
     RpmRange, Segment, SegmentKind, Sport, Target, Workout, WorkoutOrigin, DECADES, MAX_ARTIST_CHARS, MAX_RIDE_MINUTES,
     MAX_STEPS, MAX_TASTE_ARTISTS, MIN_RIDE_MINUTES, MIN_STEP_SECONDS, RIDE_MINUTES_STEP,
 };
-pub use presets::{apply_climb_steps, beginner_caps, climb_steps, preset};
+pub use power::{
+    grade_pct, kg_to_lb, lb_to_kg, target as power_target, PowerTarget, RiderLevel, RiderProfile, SPRINT_REST_EFFORT,
+};
+pub use presets::{apply_climb_steps, climb_steps, level_caps, preset, LevelCaps};
 pub use preview::{preview_window, PreviewWindow, PREVIEW_MS};
 pub use profile::{elevation_at, hot_points, profile, HotPoint, ProfilePoint};
 pub use recap::{recap, RideRecap};
@@ -54,8 +62,8 @@ pub use ride::{
     Callout, CalloutKind, Cue, IntervalPhase, IntervalView, NextView, PulseView, RideClock, RideView, StepView, CHEERS,
 };
 pub use settings::{
-    lenient_exercise, CourseLook, CourseRider, ExerciseSettings, PulseStyle, SourcesMode, TvAudio, DEFAULT_TV_PORT,
-    TV_DISPLAY_AUTO,
+    from_json_value, lenient_exercise, migrate_legacy, BigNumber, CourseLook, CourseRider, ExerciseSettings,
+    PulseStyle, SourcesMode, TvAudio, DEFAULT_TV_PORT, TV_DISPLAY_AUTO,
 };
 pub use swap::{swap_song, SwapRequest, Swapped};
 pub use taste::{artist_suggestions, MAX_ARTIST_SUGGESTIONS};

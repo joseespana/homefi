@@ -5,6 +5,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use super::bike::BikeProfile;
 use super::model::{round_minutes, PresetId, RideTaste, MAX_RIDE_MINUTES, MIN_RIDE_MINUTES};
+use super::power::RiderProfile;
 
 pub const DEFAULT_RIDE_MINUTES: u16 = 30;
 pub const MIN_TOLERANCE_RPM: u8 = 2;
@@ -87,6 +88,18 @@ pub enum CourseRider {
     Homefito,
 }
 
+/// What the ride screen shows big.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum BigNumber {
+    /// The cadence ring as before: RPM, or the console's speed once calibrated.
+    Cadence,
+    /// The watts to hold (the default); the cadence goes under it.
+    #[default]
+    #[serde(other)]
+    Watts,
+}
+
 /// What the TV does when the rider uses one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -105,8 +118,14 @@ pub enum TvAudio {
 pub struct ExerciseSettings {
     /// Exercise has its own entry in the app's menu (the desktop's sidebar, Android's navigation).
     pub show_entry: bool,
-    /// Caps for new riders: cadence 60..110, standing never under 60, short sprints with twice the rest.
-    pub beginner_mode: bool,
+    /// Who rides: level (caps and FTP estimate), weight and an optional FTP. Replaces the old `beginner_mode`.
+    pub rider: RiderProfile,
+    /// The apps ask "who are you?" once; true when the rider answered.
+    pub rider_asked: bool,
+    /// What the ride screen shows big.
+    pub ride_big_number: BigNumber,
+    /// The course speed (and grade) shows by the rider on the mountain and on the TV.
+    pub show_course_speed: bool,
     pub default_preset: PresetId,
     /// Default ride length, 10..=90 in steps of 5.
     pub ride_minutes: u16,
@@ -191,7 +210,10 @@ impl Default for ExerciseSettings {
     fn default() -> Self {
         Self {
             show_entry: true,
-            beginner_mode: true,
+            rider: RiderProfile::default(),
+            rider_asked: false,
+            ride_big_number: BigNumber::Watts,
+            show_course_speed: true,
             default_preset: PresetId::FirstRide,
             ride_minutes: DEFAULT_RIDE_MINUTES,
             cadence_tolerance_rpm: DEFAULT_TOLERANCE_RPM,
@@ -257,6 +279,7 @@ impl ExerciseSettings {
             },
             taste: self.taste.clone().clamped(),
             bike: self.bike.clamped(),
+            rider: self.rider.clamped(),
             climb_steps: self.climb_steps.min(MAX_CLIMB_STEPS),
             crossfade_seconds: if self.crossfade_seconds.is_finite() {
                 self.crossfade_seconds.clamp(0.0, MAX_CROSSFADE_SECONDS)
@@ -268,18 +291,29 @@ impl ExerciseSettings {
     }
 }
 
-/// [`ExerciseSettings`] falling back to the defaults when unreadable.
-pub fn lenient_exercise<'de, D: Deserializer<'de>>(d: D) -> Result<ExerciseSettings, D::Error> {
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Any {
-        Known(ExerciseSettings),
-        Other(serde::de::IgnoredAny),
+/// Old files had `beginner_mode`: a false one meant a rider past the caps, today the medium level. Only when
+/// no `rider.level` is written; `true` or absent is the default (beginner). The key is dropped.
+pub fn migrate_legacy(json: &mut serde_json::Value) {
+    let Some(map) = json.as_object_mut() else { return };
+    let legacy_off = map.remove("beginner_mode").and_then(|v| v.as_bool()) == Some(false);
+    if !legacy_off {
+        return;
     }
-    Ok(match Any::deserialize(d)? {
-        Any::Known(s) => s.clamped(),
-        Any::Other(_) => ExerciseSettings::default(),
-    })
+    let rider = map.entry("rider").or_insert_with(|| serde_json::json!({}));
+    if let Some(rider) = rider.as_object_mut() {
+        rider.entry("level").or_insert_with(|| serde_json::json!("medium"));
+    }
+}
+
+/// Settings from a JSON value: migrated, read leniently, clamped; the defaults when it is unreadable.
+pub fn from_json_value(mut json: serde_json::Value) -> ExerciseSettings {
+    migrate_legacy(&mut json);
+    serde_json::from_value::<ExerciseSettings>(json).map(|s| s.clamped()).unwrap_or_default()
+}
+
+/// [`ExerciseSettings`] falling back to the defaults when unreadable (and migrating the old `beginner_mode`).
+pub fn lenient_exercise<'de, D: Deserializer<'de>>(d: D) -> Result<ExerciseSettings, D::Error> {
+    Ok(from_json_value(serde_json::Value::deserialize(d)?))
 }
 
 #[cfg(test)]
@@ -287,13 +321,17 @@ mod tests {
     use super::*;
     use crate::exercise::bike::ConsoleUnit;
     use crate::exercise::model::Popularity;
+    use crate::exercise::power::RiderLevel;
 
     #[test]
     fn defaults_follow_the_plan() {
         let s = ExerciseSettings::default();
-        assert!(s.show_entry && s.beginner_mode && s.allow_half_time && s.allow_explicit);
+        assert!(s.show_entry && s.allow_half_time && s.allow_explicit);
         assert!(!s.allow_double_time && !s.metronome_click && !s.tv_enabled && !s.health_notice_seen);
         assert_eq!(s.tv_audio, TvAudio::Phone);
+        assert_eq!((s.rider, s.rider_asked), (RiderProfile::default(), false));
+        assert_eq!(s.rider.level, RiderLevel::Beginner, "old riders stay beginner until they say otherwise");
+        assert_eq!((s.ride_big_number, s.show_course_speed), (BigNumber::Watts, true));
         assert_eq!((s.ride_minutes, s.cadence_tolerance_rpm, s.analysis_budget), (30, 4, 12));
         assert_eq!((s.countdown_seconds, s.segment_notice_seconds, s.tv_port), (3, 10, 47801));
         assert_eq!((s.cue_volume, s.pulse_offset_ms, s.tempo_nudge_pct), (0.6, 0, 0));
@@ -339,6 +377,7 @@ mod tests {
             climb_steps: 9,
             crossfade_seconds: 99.0,
             bike: BikeProfile { resistance_levels: 250, ..BikeProfile::default() },
+            rider: RiderProfile { weight_kg: 900.0, level: RiderLevel::Advanced, ftp_w: 9 },
             tv_window_display: "  ".into(),
             ..ExerciseSettings::default()
         };
@@ -348,6 +387,7 @@ mod tests {
         assert_eq!((c.pulse_offset_ms, c.tv_port, c.tempo_nudge_pct), (-500, 1024, 8));
         assert_eq!(c.tv_window_display, TV_DISPLAY_AUTO, "a blank name means auto");
         assert_eq!(c.ride_history_max, MIN_RIDE_HISTORY);
+        assert_eq!((c.rider.weight_kg, c.rider.ftp_w, c.rider.level), (75.0, 0, RiderLevel::Advanced));
         assert_eq!((c.climb_steps, c.crossfade_seconds, c.bike.resistance_levels), (4, 8.0, 32));
         assert_eq!(
             ExerciseSettings { crossfade_seconds: f32::NAN, ..Default::default() }.clamped().crossfade_seconds,
@@ -401,5 +441,25 @@ mod tests {
         assert_eq!(odd.exercise, ExerciseSettings::default(), "an unreadable bike reads as the defaults");
         let back: ExerciseSettings = serde_json::from_str(&serde_json::to_string(&h.exercise).unwrap()).unwrap();
         assert_eq!(&back.taste, taste, "the taste round-trips");
+    }
+
+    #[test]
+    fn legacy_beginner_mode_migrates() {
+        let read = |json: &str| from_json_value(serde_json::from_str(json).unwrap());
+        assert_eq!(read(r#"{"beginner_mode": false}"#).rider.level, RiderLevel::Medium);
+        assert_eq!(read(r#"{"beginner_mode": true}"#).rider.level, RiderLevel::Beginner);
+        assert_eq!(read("{}").rider.level, RiderLevel::Beginner);
+        assert_eq!(
+            read(r#"{"beginner_mode": false, "rider": {"level": "advanced"}}"#).rider.level,
+            RiderLevel::Advanced
+        );
+        let kept = read(r#"{"beginner_mode": false, "rider": {"weight_kg": 82}}"#).rider;
+        assert_eq!((kept.level, kept.weight_kg), (RiderLevel::Medium, 82.0), "the weight written stays");
+        assert_eq!(read(r#""garbage""#), ExerciseSettings::default());
+        assert_eq!(read(r#"{"beginner_mode": false, "rider": 3}"#), ExerciseSettings::default());
+        assert!(read(r#"{"rider_asked": true}"#).rider_asked);
+        let back = serde_json::to_string(&read(r#"{"beginner_mode": false}"#)).unwrap();
+        assert!(!back.contains("beginner_mode"), "the old key is never written again");
+        assert!(back.contains(r#""level":"medium""#));
     }
 }

@@ -33,7 +33,6 @@ struct ExerciseSettingsView: View {
         Form {
             Section(ex("ex_set_group_ride")) {
                 ToggleRow(title: ex("ex_set_entry"), hint: ex("ex_set_entry_hint"), value: s.showEntry) { v in store.update { $0.showEntry = v } }
-                ToggleRow(title: ex("ex_set_beginner"), hint: ex("ex_set_beginner_hint"), value: s.beginnerMode) { v in store.update { $0.beginnerMode = v } }
                 SegmentedRow(title: ex("ex_set_style"), options: [PresetId.firstRide, .easy, .classic, .intervals], selection: s.defaultPreset, label: \.displayName) { v in
                     store.update { $0.defaultPreset = v }
                 }
@@ -56,6 +55,10 @@ struct ExerciseSettingsView: View {
                 ToggleRow(title: ex("ex_set_swap_ai"), hint: ex("ex_set_swap_ai_hint"), value: s.swapUsesAi, enabled: s.rideSwap) { v in
                     store.update { $0.swapUsesAi = v }
                 }
+            }
+
+            Section(ex("ex_set_group_rider")) {
+                RiderRows(rider: s.rider, miles: s.bike.usesMiles) { next in store.update { $0.rider = next } }
             }
 
             bikeSection(store, s)
@@ -118,6 +121,13 @@ struct ExerciseSettingsView: View {
                 SegmentedRow(
                     title: ex("ex_set_rider"), options: [CourseRider.homefito, .bike, .dot], selection: s.courseRider, label: { $0.displayName },
                 ) { v in store.update { $0.courseRider = v } }
+                SegmentedRow(
+                    title: ex("ex_set_big_number"), hint: ex("ex_set_big_number_hint"), options: [BigNumber.watts, .cadence],
+                    selection: s.rideBigNumber, label: { $0.displayName },
+                ) { v in store.update { $0.rideBigNumber = v } }
+                ToggleRow(title: ex("ex_set_course_speed"), hint: ex("ex_set_course_speed_hint"), value: s.showCourseSpeed) { v in
+                    store.update { $0.showCourseSpeed = v }
+                }
                 ToggleRow(title: ex("ex_set_big_controls"), hint: ex("ex_set_big_controls_hint"), value: s.rideBigControls) { v in store.update { $0.rideBigControls = v } }
                 ToggleRow(title: ex("ex_set_karaoke"), hint: ex("ex_set_karaoke_hint"), value: s.rideKaraoke) { v in store.update { $0.rideKaraoke = v } }
                 ToggleRow(title: ex("ex_set_callouts"), hint: ex("ex_set_callouts_hint"), value: s.rideCallouts) { v in store.update { $0.rideCallouts = v } }
@@ -183,7 +193,7 @@ private struct ToggleRow: View {
     }
 }
 
-private struct SegmentedRow<Option: Hashable>: View {
+struct SegmentedRow<Option: Hashable>: View {
     let title: String
     var hint: String?
     let options: [Option]
@@ -205,7 +215,7 @@ private struct SegmentedRow<Option: Hashable>: View {
     }
 }
 
-private struct CountRow: View {
+struct CountRow: View {
     let title: String
     var hint: String?
     let value: Int
@@ -272,6 +282,15 @@ extension PulseStyle {
         case .ring: ex("ex_pulse_ring")
         case .bar: ex("ex_pulse_bar")
         case .flash: ex("ex_pulse_flash")
+        }
+    }
+}
+
+extension BigNumber {
+    var displayName: String {
+        switch self {
+        case .watts: ex("ex_big_watts")
+        case .cadence: ex("ex_big_cadence")
         }
     }
 }

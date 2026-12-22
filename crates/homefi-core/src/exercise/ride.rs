@@ -6,8 +6,10 @@ use serde::{Deserialize, Serialize};
 use super::bike::{BikeProfile, ShownTarget, MAX_RESISTANCE_LEVELS};
 use super::bpm::{nearest_ratio, BeatRatio};
 use super::builder::{PlannedSong, PulseSource, RidePlan};
+use super::course::{state_at, CourseView};
 use super::cues::CueKind;
 use super::model::{Interval, Position, RpmRange, Segment, SegmentKind};
+use super::power::{self, PowerTarget, RiderProfile, SPRINT_REST_EFFORT};
 use super::profile::{elevation_at, profile, ProfilePoint};
 
 const MS_PER_S: u64 = 1000;
@@ -49,6 +51,8 @@ pub struct NextView {
     pub shown: ShownTarget,
     /// The knob position of the next segment's starting effort; `None` when the bike's levels are unknown.
     pub level: Option<u8>,
+    /// The power of the next segment's starting effort (W).
+    pub power_w: u16,
     pub seconds: u32,
 }
 
@@ -166,6 +170,10 @@ pub struct RideView {
     pub range: RpmRange,
     /// The range in the bike's unit (km/h once calibrated); `shown.rpm` is `target_rpm`.
     pub shown: ShownTarget,
+    /// The power to hold now (a sprint's rest is pedaled at [`SPRINT_REST_EFFORT`], a climb level at its effort).
+    pub power: PowerTarget,
+    /// The virtual course now: grade, speed and distance the watts give (see `course`).
+    pub course: CourseView,
     /// The bike's knob position for `effort`; `None` when its levels are unknown.
     pub level: Option<u8>,
     /// How many positions the knob has (0 when `level` is `None`), for "6/8".
@@ -203,13 +211,21 @@ pub struct RideClock;
 impl RideClock {
     /// The view at `queue_index` (the playing song of the ride's queue) and `position_ms` (its position).
     pub fn view(plan: &RidePlan, queue_index: usize, position_ms: u64, now_ms: u64) -> RideView {
-        Self::view_on(plan, &BikeProfile::default(), queue_index, position_ms, now_ms)
+        Self::view_on(plan, &BikeProfile::default(), &RiderProfile::default(), queue_index, position_ms, now_ms)
     }
 
-    /// [`Self::view`] for a rider's bike: targets in its console's unit, efforts as knob positions. A song
+    /// [`Self::view`] for a rider and their bike: watts and the course for the rider, targets in the console's
+    /// unit, efforts as knob positions. A song
     /// swapped in mid-segment (`PlannedSong::at_segment_ms`) keeps the segment's clock going: the timer, the
     /// effort, the interval phases and the cues follow the segment's time, the pulse the song's position.
-    pub fn view_on(plan: &RidePlan, bike: &BikeProfile, queue_index: usize, position_ms: u64, now_ms: u64) -> RideView {
+    pub fn view_on(
+        plan: &RidePlan,
+        bike: &BikeProfile,
+        rider: &RiderProfile,
+        queue_index: usize,
+        position_ms: u64,
+        now_ms: u64,
+    ) -> RideView {
         let segments = &plan.workout.segments;
         let count = segments.len();
         if count == 0 {
@@ -250,11 +266,17 @@ impl RideClock {
             target_rpm: n.cadence().center(),
             shown: bike.target(n.cadence()),
             level: bike.level(n.effort_at(0), n.cadence().center()),
+            power_w: power::target(rider, n.effort_at(0)).watts,
             seconds: n.seconds,
         });
         let effort = seg.effort_at(position_s);
         // the knob follows the part's own cadence: a sprint's rests slow the legs, they don't move the knob
         let level = bike.level(effort, seg.cadence().center());
+        let power_effort = match interval {
+            Some(IntervalView { phase: IntervalPhase::Rest, .. }) => SPRINT_REST_EFFORT,
+            _ => effort,
+        };
+        let course_t_s = f64::from(before) + segment_ms as f64 / MS_PER_S as f64;
         let cues = cues_of(plan, index, segment_ms, finished);
 
         RideView {
@@ -268,6 +290,8 @@ impl RideClock {
             target_rpm: range.center(),
             range,
             shown: bike.target(range),
+            power: power::target(rider, power_effort),
+            course: state_at(&plan.workout, rider, course_t_s),
             level,
             level_count: if level.is_some() { bike.resistance_levels.min(MAX_RESISTANCE_LEVELS) } else { 0 },
             step: if finished { None } else { step_view(seg, position_s) },
@@ -738,12 +762,12 @@ mod tests {
         assert_eq!((v.shown.unit, v.shown.rpm, v.level, v.level_count), (TargetUnit::Rpm, 85, Some(4), 8));
         assert!(v.next.is_some_and(|n| n.shown.rpm == 60 && n.level == Some(5)));
         let bike = BikeProfile { console: ConsoleUnit::Kph, kph_per_rpm: 0.2, resistance_levels: 0 };
-        let v = RideClock::view_on(&p, &bike, 0, 0, 0);
+        let v = RideClock::view_on(&p, &bike, &RiderProfile::default(), 0, 0, 0);
         assert_eq!((v.shown.unit, v.shown.value, v.target_rpm), (TargetUnit::Kph, 17.0, 85));
         assert_eq!((v.level, v.level_count), (None, 0));
         assert_eq!(v.next.unwrap().shown.value, 12.0);
         // a sprint's rest phase shows the rest cadence, in the same unit
-        let v = RideClock::view_on(&p, &bike, 2, 25_000, 0);
+        let v = RideClock::view_on(&p, &bike, &RiderProfile::default(), 2, 25_000, 0);
         assert_eq!((v.shown.unit, v.shown.rpm), (TargetUnit::Kph, 85));
     }
 
@@ -821,5 +845,44 @@ mod tests {
         let v = RideClock::view(&p, 1, 0, 0);
         assert_eq!((v.remaining_s, v.elapsed_s), (180, 120));
         assert!(!p.replay_song(9));
+    }
+
+    #[test]
+    fn the_view_carries_power_and_course() {
+        use crate::exercise::power::{RiderLevel, SPRINT_REST_EFFORT};
+        let p = plan();
+        let medium = RiderProfile { level: RiderLevel::Medium, ..RiderProfile::default() };
+        let view = |q, ms| RideClock::view_on(&p, &BikeProfile::default(), &medium, q, ms, 0);
+        // warm-up (effort 5 in this plan): 150 W for a medium 75 kg rider, flat, starting from rest
+        let v = view(0, 0);
+        assert_eq!((v.power.watts, v.course.grade_pct, v.course.speed_kph), (150, 0.0, 0.0));
+        let v = view(0, 60_000);
+        assert!(v.course.speed_kph > 25.0 && v.course.distance_km > 0.3, "{:?}", v.course);
+        assert_eq!(v.next.unwrap().power_w, 150);
+        // a sprint's rest is pedaled at the rest effort, its work at the segment's
+        let work = view(2, 5_000);
+        let rest = view(2, 25_000);
+        assert_eq!(work.power.watts, power::target(&medium, 5).watts);
+        assert_eq!(rest.power.watts, power::target(&medium, SPRINT_REST_EFFORT).watts);
+        assert!(rest.power.watts < work.power.watts);
+        // the course grows monotonically with the ride and the default rider is the beginner
+        assert!(view(1, 10_000).course.distance_km > view(0, 100_000).course.distance_km);
+        assert_eq!(RideClock::view(&p, 0, 0, 0).power.watts, 105);
+        assert!(view(9, 0).finished);
+    }
+
+    #[test]
+    fn swapped_song_keeps_the_course_clock() {
+        let mut p = plan();
+        let rider = RiderProfile::default();
+        let straight = RideClock::view_on(&p, &BikeProfile::default(), &rider, 1, 60_000, 0).course;
+        p.songs[1].at_segment_ms = 60_000;
+        let swapped = RideClock::view_on(&p, &BikeProfile::default(), &rider, 1, 0, 0).course;
+        let at_swap = RideClock::view_on(&p, &BikeProfile::default(), &rider, 1, 0, 0).course;
+        assert_eq!(swapped, at_swap);
+        let mut q = plan();
+        q.songs[1].at_segment_ms = 0;
+        assert_eq!(straight, RideClock::view_on(&q, &BikeProfile::default(), &rider, 1, 60_000, 0).course);
+        assert_eq!(straight, swapped, "a song that starts 60 s into the part shows the same course as the long one");
     }
 }

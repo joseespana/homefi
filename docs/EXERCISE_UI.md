@@ -25,7 +25,7 @@ switches screens, light/dark and motion; open in Chrome at 1500 px wide; sample 
 - **Plain words, no jargon.** "Part" instead of "segment", "Pedal" instead of "target cadence" where space is tight; RPM stays.
   Effort is words plus number ("Hard 7"): a resistance cue, not a measurement; no calories, no heart rate.
 - **Everything is a setting** (sec. 9), on desktop and Android, same names.
-- **Safe by default.** Beginner mode on, the health notice before the first ride, ride screen always dark, no flashing faster
+- **Safe by default.** Beginner level (the rider setting), the health notice before the first ride, ride screen always dark, no flashing faster
   than 3 per second.
 
 ## 2. Entry points
@@ -80,7 +80,7 @@ Left column, three cards:
 Right column:
 
 - **Your ride** card: the live mountain of the chosen style and length (120 px), the summary "30 min · Easy · Rock + Metal" and
-  a one-line description (counts of climbs, jumps, interval blocks, cadence and effort caps if beginner mode).
+  a one-line description (counts of climbs, jumps, interval blocks, cadence and effort caps for the rider's level).
 - **Where to watch**: segmented "No TV | TV window | TV app / browser" and "Music plays: Here (headphones) | On the TV"
   (`tv_audio`). Under it, depending on the choice: TV window: "Opens on Display 2, fullscreen." with a monitor picker when
   more than one; TV app / browser: the URL, a copy button and a QR (112 px, white quiet zone) plus "Open this on the TV's
@@ -363,7 +363,8 @@ Layout as the mock-up 9: rows `min-height 52`, label + small helper, control rig
 | Card | Setting (key) | Control | Default |
 | --- | --- | --- | --- |
 | Ride | Show Exercise in the sidebar / tabs (`show_entry`) | switch | on |
-| Ride | Beginner mode (`beginner_mode`) | switch | on |
+| Rider | Level (`rider.level`), weight (`rider.weight_kg`), FTP (`rider.ftp_w`, 0 = estimated) | chips / number | beginner, 75 kg, 0 |
+| Ride | Big number (`ride_big_number`): watts or cadence; course speed (`show_course_speed`) | segmented / switch | watts, on |
 | Ride | Default style (`default_preset`) | segmented | First ride |
 | Ride | Default length (`ride_minutes`) | stepper 10 to 90, step 5 | 30 |
 | Music | Pick songs from (`sources`) | segmented Library first / TIDAL first / Library only | Library first |

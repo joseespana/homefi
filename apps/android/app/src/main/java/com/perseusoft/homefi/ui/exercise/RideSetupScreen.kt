@@ -142,8 +142,10 @@ fun RideSetup(form: RideForm, chat: RideChat) {
     val presets = remember(language) { exercisePresets(language) }
     val suggestions by session.suggestions.collectAsStateWithLifecycle()
     LaunchedEffect(form.genres) { session.loadSuggestions(form.genres) }
+    var editRider by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        RiderChip(settings) { editRider = true }
         Section(stringResource(R.string.ex_duration)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 FilledTonalIconButton(
@@ -256,6 +258,13 @@ fun RideSetup(form: RideForm, chat: RideChat) {
                 RideChatBox(chat, onStart = session::startChat, onSay = session::say)
             }
         }
+    }
+    if (editRider) {
+        RiderDialog(
+            settings,
+            onSave = { rider -> app.settings.setExercise(settings.copy(rider = rider, riderAsked = true)); editRider = false },
+            onDismiss = { editRider = false },
+        )
     }
 }
 

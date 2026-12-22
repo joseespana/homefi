@@ -11,7 +11,7 @@ use homefi_core::ai::{AiConfig, AiProvider};
 use homefi_core::api::{TidalApi, TidalClient};
 use homefi_core::dj::DjAnalysis;
 use homefi_core::exercise::{
-    beginner_caps, build, build_with_memory, Analyzer, BpmSource, BuildContext, ExerciseSession, ExerciseSettings,
+    build, build_with_memory, level_caps, Analyzer, BpmSource, BuildContext, ExerciseSession, ExerciseSettings,
     Interval, MusicWish, Position, PresetId, PulseSource, RideProgress, RideRequest, RpmRange, Segment, SegmentKind,
     SourcesMode, Target, Workout,
 };
@@ -185,7 +185,11 @@ async fn without_an_ai_the_genres_drive_tidal_and_the_tempo_decides() {
     let PlaylistOrigin::Ride(origin) = &built.playlist.origin else { panic!("a ride playlist") };
     assert_eq!((origin.workout_id.as_str(), origin.wish.mix), ("w-test", true));
     assert!(plan.notes.iter().any(|n| n.contains("No AI is set up")));
-    assert!(plan.profile.len() == 5);
+    assert!(plan.profile.len() >= 5, "a point per part end, and per climb level");
+    assert!(
+        plan.songs[0].entry.note.contains("≈ ") && plan.songs[0].entry.note.contains(" W"),
+        "the note asks for watts"
+    );
     // the sprint block follows its song: rounds fit
     let iv = plan.workout.segments[3].interval.unwrap();
     assert!(iv.total_s() <= plan.workout.segments[3].seconds);
@@ -488,7 +492,7 @@ async fn every_style_at_any_length_builds_close_to_the_request_and_keeps_the_cap
             assert!(got.abs_diff(asked) * 5 <= asked, "{style:?} {minutes} min: {got} s vs {asked} s");
             assert_eq!(built.plan.songs.len(), built.plan.workout.segments.len(), "{style:?} {minutes}");
             // the caps hold after the songs snapped the segments
-            assert_eq!(beginner_caps(&built.plan.workout, &fx.settings), built.plan.workout, "{style:?} {minutes}");
+            assert_eq!(level_caps(&built.plan.workout, &fx.settings), built.plan.workout, "{style:?} {minutes}");
             for (song, seg) in built.plan.songs.iter().zip(&built.plan.workout.segments) {
                 assert!(seg.interval.is_none_or(|iv| iv.total_s() <= seg.seconds));
                 assert!(song.entry.duration_ms > 0);

@@ -11,17 +11,25 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.perseusoft.homefi.R
+import com.perseusoft.homefi.core.BigNumber
 import com.perseusoft.homefi.core.ConsoleUnit
 import com.perseusoft.homefi.core.CourseLook
 import com.perseusoft.homefi.core.CourseRider
 import com.perseusoft.homefi.core.ExerciseSettings
 import com.perseusoft.homefi.core.PresetId
 import com.perseusoft.homefi.core.PulseStyle
+import com.perseusoft.homefi.core.RiderLevel
 import com.perseusoft.homefi.core.SourcesMode
 import com.perseusoft.homefi.core.TvAudio
 import com.perseusoft.homefi.core.exerciseDefaultSettings
+import com.perseusoft.homefi.core.exerciseRiderFtp
 import com.perseusoft.homefi.homefi
 import com.perseusoft.homefi.ui.exercise.labelRes
+import com.perseusoft.homefi.ui.exercise.usesMiles
+import com.perseusoft.homefi.ui.exercise.weightRangeShown
+import com.perseusoft.homefi.ui.exercise.weightShown
+import com.perseusoft.homefi.ui.exercise.weightText
+import com.perseusoft.homefi.ui.exercise.weightToKg
 import kotlin.math.roundToInt
 
 // Ranges mirror the core's `exercise::settings` constants; the core clamps again when it stores them.
@@ -47,6 +55,9 @@ private const val MAX_PORT = 65535
 private const val PORT_STEP = 1
 private const val MAX_CROSSFADE_S = 8
 private const val MAX_LEVELS = 32
+private const val MIN_FTP_W = 50
+private const val MAX_FTP_W = 600
+private const val FTP_STEP_W = 5
 
 /** Settings → Train summary: "30 min · First ride". */
 @Composable
@@ -66,8 +77,6 @@ internal fun ExerciseSettingsPage() {
 
     SettingsGroup(title = stringResource(R.string.ex_set_group_ride)) {
         SwitchRow(stringResource(R.string.ex_set_entry), s.showEntry, hint = stringResource(R.string.ex_set_entry_hint)) { set(s.copy(showEntry = it)) }
-        RowDivider()
-        SwitchRow(stringResource(R.string.ex_set_beginner), s.beginnerMode, hint = stringResource(R.string.ex_set_beginner_hint)) { set(s.copy(beginnerMode = it)) }
         RowDivider()
         SegmentedRow(
             stringResource(R.string.ex_set_style), PresetId.entries, s.defaultPreset,
@@ -100,6 +109,20 @@ internal fun ExerciseSettingsPage() {
         SwitchRow(
             stringResource(R.string.ex_set_swap_ai), s.swapUsesAi, hint = stringResource(R.string.ex_set_swap_ai_hint), enabled = s.rideSwap,
         ) { set(s.copy(swapUsesAi = it)) }
+    }
+
+    RiderGroup(s, set)
+
+    SettingsGroup(title = stringResource(R.string.ex_set_group_ride_screen)) {
+        SegmentedRow(
+            stringResource(R.string.ex_set_big_number), BigNumber.entries, s.rideBigNumber,
+            label = { stringResource(it.labelRes()) }, onSelect = { set(s.copy(rideBigNumber = it)) },
+            hint = stringResource(R.string.ex_set_big_number_hint),
+        )
+        RowDivider()
+        SwitchRow(
+            stringResource(R.string.ex_set_course_speed), s.showCourseSpeed, hint = stringResource(R.string.ex_set_course_speed_hint),
+        ) { set(s.copy(showCourseSpeed = it)) }
     }
 
     BikeGroup(s, set)
@@ -230,6 +253,35 @@ internal fun ExerciseSettingsPage() {
             stringResource(R.string.ex_set_reset),
             trailing = { TextButton(onClick = { set(exerciseDefaultSettings()) }) { Text(stringResource(R.string.ex_set_reset_do)) } },
         )
+    }
+}
+
+/** "Rider": the level, the weight (lb when the console is in mph) and an optional FTP; the core turns them into watts. */
+@Composable
+private fun RiderGroup(s: ExerciseSettings, set: (ExerciseSettings) -> Unit) {
+    val rider = s.rider
+    val miles = s.usesMiles()
+    val weight = weightShown(rider.weightKg, miles)
+    val weights = weightRangeShown(miles)
+    val estimated = exerciseRiderFtp(rider.copy(ftpW = 0u)).toInt()
+    SettingsGroup(title = stringResource(R.string.ex_set_group_rider)) {
+        SegmentedRow(
+            stringResource(R.string.ex_set_level), RiderLevel.entries, rider.level,
+            label = { stringResource(it.labelRes()) },
+            onSelect = { set(s.copy(rider = rider.copy(level = it), riderAsked = true)) },
+            hint = stringResource(R.string.ex_set_level_hint),
+        )
+        RowDivider()
+        CountSlider(
+            stringResource(R.string.ex_set_weight), weight, weights, step = 1,
+            readout = { weightText(it, miles) },
+        ) { set(s.copy(rider = rider.copy(weightKg = weightToKg(it, miles)), riderAsked = true)) }
+        RowDivider()
+        CountSlider(
+            stringResource(R.string.ex_set_ftp), rider.ftpW.toInt(), 0..MAX_FTP_W, step = FTP_STEP_W,
+            readout = { if (it < MIN_FTP_W) stringResource(R.string.ex_set_ftp_auto) else stringResource(R.string.ex_set_ftp_value, it) },
+            hint = stringResource(R.string.ex_set_ftp_estimated, estimated),
+        ) { set(s.copy(rider = rider.copy(ftpW = if (it < MIN_FTP_W) 0u else it.toUShort()), riderAsked = true)) }
     }
 }
 

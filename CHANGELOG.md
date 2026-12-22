@@ -7,6 +7,19 @@ the core library and the Android app.
 
 ## [Unreleased]
 
+### Added
+
+- Rides now ask for watts. Each part says the power to hold (and its range) from your level (beginner, medium,
+  advanced), your weight or your own FTP, like a class screen; you pick the resistance that gets you there on any
+  bike. The map's climbs and descents are real grades, and the ride, the TV and the summary show the speed and
+  distance those watts give on that course, with a 4-second roll. Settings > Exercise > Rider, and "Big number on
+  the ride" to keep the cadence big instead.
+
+### Changed
+
+- "Beginner mode" became the rider level (off becomes medium). The summary's distance is the course's, not the
+  console's.
+
 ## [1.5.24] - 2026-12-21
 
 ### Added

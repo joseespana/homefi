@@ -1,16 +1,13 @@
-//! The course profile, like the mountain chart of a spin class: heavy segments climb, easy ones are flat,
-//! recovery and cool-down descend. Pure; the elevation is a drawing aid, not a measurement.
+//! The course profile, like the mountain chart of a spin class: climbs rise, flats are level, recovery and
+//! cool-down descend. The slopes are `power::grade_pct`, the same ones the course speed uses; the x axis is
+//! time, so the elevation is grade x seconds, normalized for drawing. A drawing aid, not a measurement.
 
 use serde::{Deserialize, Serialize};
 
-use super::model::{Segment, SegmentKind, Workout};
+use super::model::Workout;
+use super::power::grade_pct;
 
-/// Effort at and below which a segment does not climb (a warm-up's 3).
-const FLAT_EFFORT: f32 = 3.0;
-/// Effort span above [`FLAT_EFFORT`] up to 10.
-const EFFORT_SPAN: f32 = 7.0;
-const DESCENT_RECOVERY: f32 = -0.5;
-const DESCENT_COOL_DOWN: f32 = -0.6;
+const PCT: f32 = 100.0;
 
 /// A point of the profile: seconds from the start and elevation 0..=1 (normalized for drawing).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
@@ -18,21 +15,6 @@ const DESCENT_COOL_DOWN: f32 = -0.6;
 pub struct ProfilePoint {
     pub t_s: u32,
     pub elevation: f32,
-}
-
-/// How steep a segment draws, per second of the ride (before normalizing).
-pub fn grade(seg: &Segment) -> f32 {
-    let climb = |factor: f32| factor * ((f32::from(seg.effort.get()) - FLAT_EFFORT) / EFFORT_SPAN).max(0.0);
-    match seg.kind {
-        SegmentKind::Recovery => DESCENT_RECOVERY,
-        SegmentKind::CoolDown => DESCENT_COOL_DOWN,
-        SegmentKind::StandingClimb => climb(1.2),
-        SegmentKind::SeatedClimb => climb(1.0),
-        SegmentKind::Sprint => climb(0.9),
-        SegmentKind::Jumps => climb(0.6),
-        SegmentKind::SeatedFlat => climb(0.3),
-        SegmentKind::WarmUp => climb(0.15),
-    }
 }
 
 /// A resistance step on the course ("one more turn" at `t_s` seconds into the ride): the renderers mark it
@@ -66,15 +48,26 @@ pub fn hot_points(workout: &Workout) -> Vec<HotPoint> {
     out
 }
 
-/// One point at the start and one at the end of every segment, elevations normalized to 0..=1
-/// (0.5 everywhere for a ride with no relief). Time never goes backwards.
+/// One point at the end of every segment and of every resistance step inside it, plus the start, elevations
+/// normalized to 0..=1 (0.5 everywhere for a ride with no relief). Time never goes backwards.
 pub fn profile(workout: &Workout) -> Vec<ProfilePoint> {
     let mut raw = vec![(0u32, 0.0f32)];
     let (mut t, mut e) = (0u32, 0.0f32);
     for seg in &workout.segments {
-        t += seg.seconds;
-        e += grade(seg) * seg.seconds as f32;
-        raw.push((t, e));
+        // the stretches of the segment with one grade: the start effort, then each step's
+        let mut from = 0u32;
+        let mut effort = seg.effort.get();
+        let mut ends = seg.steps.iter().map(|s| (s.at_s, s.effort.get())).collect::<Vec<_>>();
+        ends.push((seg.seconds, effort));
+        for (at_s, next_effort) in ends {
+            let at_s = at_s.clamp(from, seg.seconds);
+            if at_s > from {
+                t += at_s - from;
+                e += grade_pct(seg.kind, effort) / PCT * (at_s - from) as f32;
+                raw.push((t, e));
+            }
+            (from, effort) = (at_s, next_effort);
+        }
     }
     let (low, high) = raw.iter().fold((f32::MAX, f32::MIN), |(lo, hi), (_, e)| (lo.min(*e), hi.max(*e)));
     let span = high - low;
@@ -109,7 +102,7 @@ pub fn elevation_at(points: &[ProfilePoint], t_s: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::exercise::model::{Effort, PresetId};
+    use crate::exercise::model::{Effort, PresetId, Segment, SegmentKind};
     use crate::exercise::presets::preset;
     use crate::exercise::settings::ExerciseSettings;
 
@@ -139,10 +132,33 @@ mod tests {
     }
 
     #[test]
-    fn harder_climbs_are_steeper_and_standing_beats_seated() {
-        assert!(grade(&seg(SegmentKind::SeatedClimb, 60, 8)) > grade(&seg(SegmentKind::SeatedClimb, 60, 6)));
-        assert!(grade(&seg(SegmentKind::StandingClimb, 60, 7)) > grade(&seg(SegmentKind::SeatedClimb, 60, 7)));
-        assert!(grade(&seg(SegmentKind::Recovery, 60, 9)) < 0.0);
+    fn the_grade_is_the_power_modules() {
+        // a 100 s seated climb at effort 7 is 5 %: its elevation gain is 5 per 100 s of the 5-per-100 total
+        let w = Workout { segments: vec![seg(SegmentKind::SeatedClimb, 100, 7)], ..Workout::default() };
+        let p = profile(&w);
+        assert_eq!((p.len(), p[0].elevation, p[1].elevation), (2, 0.0, 1.0));
+        // a descent twice as long at -3 % and a climb at 6 %: the slopes are in the ratio of the grades
+        let w = Workout {
+            segments: vec![seg(SegmentKind::SeatedClimb, 100, 8), seg(SegmentKind::Recovery, 100, 3)],
+            ..Workout::default()
+        };
+        let p = profile(&w);
+        let (up, down) = (p[1].elevation - p[0].elevation, p[1].elevation - p[2].elevation);
+        assert!((down / up - 0.5).abs() < 1e-5, "{up} {down}");
+    }
+
+    #[test]
+    fn a_resistance_step_adds_a_point_and_steepens_the_ridge() {
+        use crate::exercise::model::EffortStep;
+        let climb = Segment {
+            steps: vec![EffortStep { at_s: 60, effort: Effort(8) }],
+            ..seg(SegmentKind::SeatedClimb, 120, 6)
+        };
+        let p = profile(&Workout { segments: vec![climb], ..Workout::default() });
+        assert_eq!(p.iter().map(|x| x.t_s).collect::<Vec<_>>(), [0, 60, 120]);
+        // 4 % then 6 %: the second half rises 1.5 times as much
+        let (first, second) = (p[1].elevation - p[0].elevation, p[2].elevation - p[1].elevation);
+        assert!((second / first - 1.5).abs() < 1e-5, "{first} {second}");
     }
 
     #[test]
@@ -151,7 +167,7 @@ mod tests {
             for minutes in [10, 30, 47, 90] {
                 let w = preset(style, minutes, &ExerciseSettings::default());
                 let p = profile(&w);
-                assert_eq!(p.len(), w.segments.len() + 1);
+                assert!(p.len() > w.segments.len(), "a point per segment end, and per climb level");
                 assert!(p.windows(2).all(|w| w[0].t_s < w[1].t_s));
                 assert_eq!(p.last().unwrap().t_s, w.total_seconds());
                 assert!(p.iter().all(|x| (0.0..=1.0).contains(&x.elevation)));

@@ -160,8 +160,12 @@ impl RideStore {
         rides
     }
 
+    /// The saved ride; its mountain is drawn again from the workout, so rides saved before a change of the
+    /// course's grades show the current ones.
     pub fn get(&self, id: &str) -> Result<SavedRide> {
-        self.files.load(id)
+        let mut ride: SavedRide = self.files.load(id)?;
+        ride.plan.profile = profile(&ride.plan.workout);
+        Ok(ride)
     }
 
     pub fn save(&self, ride: &SavedRide) -> Result<()> {
@@ -408,6 +412,16 @@ mod tests {
         assert_eq!(store.get(&saved.id).unwrap(), saved);
         assert_eq!(store.list().len(), 1);
         assert!(RideStore::in_app_dir(_tmp.path()).files.path().ends_with("exercise/rides"));
+    }
+
+    #[test]
+    fn a_saved_ride_draws_the_current_mountain() {
+        let (_tmp, store) = store();
+        let mut plan = plan_with(&[("A", "X", Some("1"), None)]);
+        let expected = plan.profile.clone();
+        plan.profile = vec![super::super::profile::ProfilePoint { t_s: 0, elevation: 0.5 }];
+        store.save(&SavedRide { id: "old".into(), plan, ..SavedRide::default() }).unwrap();
+        assert_eq!(store.get("old").unwrap().plan.profile, expected, "an old profile is redrawn from the workout");
     }
 
     #[test]

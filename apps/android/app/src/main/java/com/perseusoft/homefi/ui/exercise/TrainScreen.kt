@@ -38,7 +38,9 @@ import com.perseusoft.homefi.ui.theme.Card
 /** The Train tab: setup, build and plan in one place; the ride itself is [RideOverlay]. */
 @Composable
 fun TrainScreen() {
-    val session = LocalContext.current.homefi.ride
+    val app = LocalContext.current.homefi
+    val session = app.ride
+    val settings by app.settings.exercise.collectAsStateWithLifecycle()
     val ui by session.ui.collectAsStateWithLifecycle()
     val form by session.form.collectAsStateWithLifecycle()
     val chat by session.chat.collectAsStateWithLifecycle()
@@ -50,6 +52,14 @@ fun TrainScreen() {
         else -> null
     }
     BackHandler(enabled = back != null) { back?.invoke() }
+    // asked once, the first time Train opens: the level and the weight set the watts every part asks for
+    if (!settings.riderAsked) {
+        RiderDialog(
+            settings,
+            onSave = { rider -> app.settings.setExercise(settings.copy(rider = rider, riderAsked = true)) },
+            onDismiss = { app.settings.setExercise(settings.copy(riderAsked = true)) },
+        )
+    }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (back != null) {

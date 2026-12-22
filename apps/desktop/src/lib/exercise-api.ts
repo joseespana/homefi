@@ -160,6 +160,8 @@ export interface NextView {
   shown?: ShownTarget;
   /** The knob position of the next part's starting effort (null: the bike's levels are unknown). */
   level?: number | null;
+  /** The watts of the next part's starting effort. */
+  power_w?: number;
 }
 
 /** A resistance step of the part now: `index` 1 is the climb's start, 2 and up are "Resistance +1". */
@@ -187,11 +189,11 @@ export interface RideRecap {
   parts_total: number;
   climbs_done: number;
   sprints_done: number;
-  /** About this far, one decimal: km, or miles when `miles` (a bike that shows mph). */
+  /** About this far on the virtual course, one decimal: km, or miles when `miles` (a bike that shows mph). */
   distance: number;
   miles: boolean;
-  /** The distance uses the bike's calibration (else a typical bike's). */
-  calibrated: boolean;
+  /** Time-weighted average power of what was ridden, in watts. */
+  average_w: number;
   average_rpm: number;
 }
 
@@ -216,6 +218,34 @@ export interface Cue {
   in_ms: number;
 }
 
+/** The watts to hold (homefi_core::exercise::power::PowerTarget). */
+export interface PowerTarget {
+  watts: number;
+  min_w: number;
+  max_w: number;
+  pct_ftp: number;
+}
+
+/** The virtual course now (homefi_core::exercise::course::CourseView). */
+export interface CourseView {
+  grade_pct: number;
+  /** The speed on the screen: the target speed with a few seconds of lag. */
+  speed_kph: number;
+  target_speed_kph: number;
+  distance_km: number;
+}
+
+/** A part at steady state, for the plan preview (homefi_core::exercise::course::PartCourse). */
+export interface PartCourse {
+  segment_index: number;
+  power_w: number;
+  speed_kph: number;
+  grade_pct: number;
+  /** A sprint block's rest (0 when the part has no interval). */
+  rest_power_w: number;
+  rest_speed_kph: number;
+}
+
 export interface RideView {
   at_ms: number;
   finished: boolean;
@@ -228,6 +258,10 @@ export interface RideView {
   range: RpmRange;
   /** The target in the console's unit (RPM until the bike is calibrated). */
   shown?: ShownTarget;
+  /** The watts to hold now (optional: an older tick or a mock may not have it). */
+  power?: PowerTarget;
+  /** The virtual course now: grade, speed and distance. */
+  course?: CourseView;
   /** The knob position of the effort (null: unknown) and how many positions there are. */
   level?: number | null;
   level_count?: number;
@@ -397,9 +431,28 @@ export interface BikeProfile {
   kph_per_rpm: number;
 }
 
+/** How strong the rider is: sets their power zones (homefi_core::exercise::power::RiderLevel). */
+export type RiderLevel = "beginner" | "medium" | "advanced";
+/** What the ride's ring shows big. */
+export type BigNumber = "watts" | "cadence";
+
+/** homefi_core::exercise::RiderProfile; the weight is always kg (the screens show lb for a console in mph). */
+export interface RiderProfile {
+  weight_kg: number;
+  level: RiderLevel;
+  /** Power at threshold in watts; 0 = estimated from level and weight. */
+  ftp_w: number;
+}
+
 export interface ExerciseSettings {
   show_entry: boolean;
-  beginner_mode: boolean;
+  rider: RiderProfile;
+  /** The "Which rider are you?" question was answered (or skipped) once. */
+  rider_asked: boolean;
+  /** Watts (default) or the cadence ring. */
+  ride_big_number: BigNumber;
+  /** The course speed pill on the ride's map. */
+  show_course_speed: boolean;
   default_preset: PresetId;
   ride_minutes: number;
   cadence_tolerance_rpm: number;
@@ -461,6 +514,7 @@ export interface ExerciseSettings {
 }
 
 // Ranges and defaults: a copy of homefi_core::exercise (the core clamps whatever is sent).
+export const EX_RIDER = { weight: { min: 30, max: 200, step: 1, default: 75 }, ftp: { min: 50, max: 600, step: 5 } } as const;
 export const EX_MINUTES = { min: 10, max: 90, step: 5, page: 15, chips: [20, 30, 45, 60] } as const;
 export const EX_TOLERANCE_RPM = { min: 2, max: 12 } as const;
 export const EX_ANALYSIS_BUDGET = { min: 0, max: 50 } as const;
@@ -481,7 +535,10 @@ export const EX_MAX_SENTENCE_CHARS = 300;
 
 export const DEFAULT_EXERCISE_SETTINGS: ExerciseSettings = {
   show_entry: true,
-  beginner_mode: true,
+  rider: { weight_kg: EX_RIDER.weight.default, level: "beginner", ftp_w: 0 },
+  rider_asked: false,
+  ride_big_number: "watts",
+  show_course_speed: true,
   default_preset: "first_ride",
   ride_minutes: 30,
   cadence_tolerance_rpm: 4,
@@ -527,7 +584,7 @@ export const DEFAULT_EXERCISE_SETTINGS: ExerciseSettings = {
 /** The setting with defaults for whatever an older settings file doesn't have. */
 export const exerciseSettingsOf = (s: { exercise?: Partial<ExerciseSettings> } | null | undefined): ExerciseSettings => {
   const merged = { ...DEFAULT_EXERCISE_SETTINGS, ...s?.exercise };
-  return { ...merged, taste: { ...DEFAULT_TASTE, ...merged.taste }, bike: { ...DEFAULT_EXERCISE_SETTINGS.bike, ...merged.bike } };
+  return { ...merged, taste: { ...DEFAULT_TASTE, ...merged.taste }, rider: { ...DEFAULT_EXERCISE_SETTINGS.rider, ...merged.rider }, bike: { ...DEFAULT_EXERCISE_SETTINGS.bike, ...merged.bike } };
 };
 
 // ------------------------------------------------------------------ words and numbers every screen shares
@@ -791,7 +848,13 @@ export const exerciseApi = {
   /** The resistance steps of a workout as spots on the mountain. */
   hotPoints: (workout: Workout) => invoke<HotPoint[]>("exercise_hot_points", { workout }),
   /** What the ride came to after `elapsedS` seconds on `bike` (the summary's numbers). */
-  recap: (workout: Workout, bike: BikeProfile, elapsedS: number) => invoke<RideRecap>("exercise_recap", { workout, bike, elapsedS }),
+  recap: (workout: Workout, bike: BikeProfile, rider: RiderProfile, elapsedS: number) => invoke<RideRecap>("exercise_recap", { workout, bike, rider, elapsedS }),
+  /** Every part at steady state for this rider: watts, speed and grade (one call per plan). */
+  courseParts: (workout: Workout, rider: RiderProfile) => invoke<PartCourse[]>("exercise_course_parts", { workout, rider }),
+  /** The watts asked at an effort (1 to 10), with the range around it. */
+  powerTarget: (rider: RiderProfile, effort: number) => invoke<PowerTarget>("exercise_power_target", { rider, effort }),
+  /** The rider's FTP: their own, or the estimate from level and weight. */
+  riderFtp: (rider: RiderProfile) => invoke<number>("exercise_rider_ftp", { rider }),
   /** The target of an RPM range in the bike's unit (for the plan's rows). */
   shownTarget: (bike: BikeProfile, minRpm: number, maxRpm: number) => invoke<ShownTarget>("exercise_shown_target", { bike, minRpm, maxRpm }),
   /** A cue as a mono 16-bit WAV. */

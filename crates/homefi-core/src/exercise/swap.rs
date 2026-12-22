@@ -19,7 +19,7 @@ use super::builder::{
     PlannedSong, Pool, Progress, Query, RideBuilt, RideProgress,
 };
 use super::model::{MusicWish, Popularity, RideRequest, Segment, Workout};
-use super::presets::beginner_caps;
+use super::presets::level_caps;
 use super::profile::profile;
 use super::settings::{ExerciseSettings, SourcesMode};
 use super::words::{self, Problem};
@@ -255,7 +255,7 @@ async fn swap_inner(
         plan_song(&mut pool.songs[pick.candidate], &pick, seg, segment_at, at_segment_ms, ctx, &mut budget).await;
     let mut workout = plan.workout.clone();
     workout.segments[segment_at] = new_seg;
-    let workout = beginner_caps(&workout.sanitized(), &settings);
+    let workout = level_caps(&workout.sanitized(), &settings);
     let new_segment_ms = workout.segments.get(segment_at).map_or(segment_ms, |s| u64::from(s.seconds) * MS_PER_S);
     song.play_ms = cut_ms(song.entry.duration_ms, new_segment_ms, at_segment_ms);
 

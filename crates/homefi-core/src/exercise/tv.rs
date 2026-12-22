@@ -16,7 +16,7 @@ use super::cues::CueKind;
 use super::model::{SegmentKind, Workout};
 use super::profile::{HotPoint, ProfilePoint};
 use super::ride::RideView;
-use super::settings::{CourseLook, CourseRider, PulseStyle, TvAudio};
+use super::settings::{BigNumber, CourseLook, CourseRider, PulseStyle, TvAudio};
 use super::words;
 use crate::error::{Error, Result};
 use crate::humane::Lang;
@@ -46,6 +46,10 @@ pub struct TvText {
     /// The big message in the middle ("You can do it!", "3 seconds more!"), empty when none or when the rider
     /// turned them off. The sprint's 3-2-1 is the page's own countdown, so it is never here.
     pub callout: String,
+    /// "≈ 150 W" (the power to hold), empty when the rider chose the cadence as the big number.
+    pub power: String,
+    /// "31 km/h" or "19 mph" (the course speed), empty when the rider turned it off.
+    pub speed: String,
 }
 
 /// How a TV client joins the ride's hub as a listening guest (audio `tv`): the hub accepts only
@@ -165,6 +169,12 @@ pub struct TvSession {
     pub course_rider: CourseRider,
     /// Big messages in the middle of the ride (`ride_callouts`): cheers while sprinting, the ride's last words.
     pub callouts: bool,
+    /// What the TV shows big: the watts to hold or the cadence ring.
+    pub big_number: BigNumber,
+    /// The course speed shows by the rider on the mountain.
+    pub show_speed: bool,
+    /// The course speed reads in mph (the rider's console does).
+    pub miles: bool,
 }
 
 /// The newest ride state the app published.
@@ -210,6 +220,11 @@ pub struct RideTvView {
     pub hot_points: Vec<HotPoint>,
     /// `bike` or `dot` (additive like `course_look`: an older server omits it and the page draws the bike).
     pub course_rider: CourseRider,
+    /// `watts` or `cadence`: what the page shows big. Added to protocol 1: an older server omits it and the page
+    /// shows the cadence when `ride.course` is missing too.
+    pub big_number: BigNumber,
+    /// Show the course speed by the rider (additive like `big_number`).
+    pub show_speed: bool,
     /// A ride is running and its music is paused: the view is frozen.
     pub paused: bool,
     /// The digit of a 3-2-1 countdown showing at the moment the position was sampled (0 = none). A client
@@ -239,6 +254,8 @@ impl Default for RideTvView {
             course_summits: false,
             hot_points: Vec::new(),
             course_rider: CourseRider::default(),
+            big_number: BigNumber::default(),
+            show_speed: true,
             paused: false,
             countdown_s: 0,
             lyrics: None,
@@ -263,6 +280,8 @@ impl RideTvView {
             course_summits: session.course_summits,
             hot_points: session.hot_points.clone(),
             course_rider: session.course_rider,
+            big_number: session.big_number,
+            show_speed: session.show_speed,
             ..Self::default()
         };
         match frame {
@@ -277,7 +296,7 @@ impl RideTvView {
                         .filter(|c| session.callouts && c.kind != crate::exercise::ride::CalloutKind::Countdown)
                         .map(|c| words::callout_text(lang, c))
                         .unwrap_or_default(),
-                    ..text_for(&f.view, lang)
+                    ..text_for(&f.view, session, lang)
                 },
                 paused: !f.playing && !f.view.finished,
                 countdown_s: countdown_digit(&f.view),
@@ -317,7 +336,7 @@ fn countdown_digit(view: &RideView) -> u8 {
         .unwrap_or(0)
 }
 
-fn text_for(view: &RideView, lang: Lang) -> TvText {
+fn text_for(view: &RideView, session: &TvSession, lang: Lang) -> TvText {
     let level = view.level.map(|at| (at, view.level_count));
     TvText {
         segment: words::segment_name(lang, view.kind).to_owned(),
@@ -330,6 +349,8 @@ fn text_for(view: &RideView, lang: Lang) -> TvText {
         unit: view.shown.unit.label().to_owned(),
         step: view.step.filter(|s| s.index >= 2).map(|s| words::step_chip(lang, s.index, s.count)).unwrap_or_default(),
         callout: String::new(),
+        power: if session.big_number == BigNumber::Watts { words::power_text(view.power.watts) } else { String::new() },
+        speed: if session.show_speed { words::speed_text(view.course.speed_kph, session.miles) } else { String::new() },
     }
 }
 
@@ -473,6 +494,9 @@ mod tests {
             hot_points: vec![HotPoint { t_s: 100, effort: 7, level: 2, count: 3 }],
             course_rider: CourseRider::Dot,
             callouts: true,
+            big_number: BigNumber::Watts,
+            show_speed: true,
+            miles: false,
         }
     }
 
@@ -542,7 +566,11 @@ mod tests {
         let plan = test_plan(workout, CueSettings::default());
         let bike = BikeProfile { console: ConsoleUnit::Kph, kph_per_rpm: 0.2, ..BikeProfile::default() };
         let tv = |ms, lang| {
-            let frame = TvFrame { view: RideClock::view_on(&plan, &bike, 0, ms, 0), playing: true, sampled_ms: 0 };
+            let frame = TvFrame {
+                view: RideClock::view_on(&plan, &bike, &Default::default(), 0, ms, 0),
+                playing: true,
+                sampled_ms: 0,
+            };
             RideTvView::build(&session(), Some(&frame), 0, lang, true).text
         };
         let before = tv(10_000, Lang::En);
@@ -551,6 +579,32 @@ mod tests {
         assert_eq!(before.next, "Flat · 17.4 km/h");
         let after = tv(150_000, Lang::Es);
         assert_eq!((after.step.as_str(), after.effort.as_str()), ("Resistencia +1 · 2 de 2", "Duro 7 · nivel 5/8"));
+    }
+
+    #[test]
+    fn the_power_and_the_course_speed_come_as_text_and_old_json_still_parses() {
+        let mut v = view();
+        v.course.speed_kph = 30.6;
+        v.power.watts = 150;
+        let frame = TvFrame { view: v, playing: true, sampled_ms: 0 };
+        let build = |session: &TvSession| RideTvView::build(session, Some(&frame), 0, Lang::En, true);
+        let tv = build(&session());
+        assert_eq!((tv.text.power.as_str(), tv.text.speed.as_str()), ("≈ 150 W", "31 km/h"));
+        let json: serde_json::Value = serde_json::from_str(&tv.to_json()).unwrap();
+        assert_eq!((json["big_number"].as_str(), json["show_speed"].as_bool()), (Some("watts"), Some(true)));
+        assert_eq!(
+            (json["text"]["power"].as_str(), json["ride"]["power"]["watts"].as_u64()),
+            (Some("≈ 150 W"), Some(150))
+        );
+        assert!(json["ride"]["course"]["speed_kph"].is_number());
+        let cadence = TvSession { big_number: BigNumber::Cadence, show_speed: false, miles: true, ..session() };
+        let tv = build(&cadence);
+        assert_eq!((tv.text.power.as_str(), tv.text.speed.as_str(), tv.big_number), ("", "", BigNumber::Cadence));
+        let mph = TvSession { miles: true, ..session() };
+        assert_eq!(build(&mph).text.speed, "19 mph");
+        // a server from before these fields: the page reads the defaults
+        let old = RideTvView::from_json(r#"{"v":1,"text":{"segment":"Flat"}}"#).unwrap();
+        assert_eq!((old.big_number, old.show_speed, old.text.power.as_str()), (BigNumber::Watts, true, ""));
     }
 
     #[test]

@@ -1,13 +1,14 @@
 //! The ride's recap: what was done when it ends, whether the rider stopped early or reached the end. Pure: the
-//! workout, the bike and how far in the ride got. The distance is an estimate ("about 12 km"): the cadence each
-//! part asks for, times the speed the bike shows per turn of the pedals ([`BikeProfile::distance_factor`]).
+//! workout, the rider, the bike's console unit and how far in the ride got. The distance and the average power
+//! are the virtual course's ([`course::totals`]): an estimate ("about 12 km"), a guide and not a measurement.
 
 use serde::{Deserialize, Serialize};
 
 use super::bike::{BikeProfile, ConsoleUnit, KPH_PER_MPH};
+use super::course::totals;
 use super::model::{Segment, SegmentKind, Workout};
+use super::power::RiderProfile;
 
-const SECONDS_PER_HOUR: f64 = 3600.0;
 /// Distances are told to one decimal.
 const DISTANCE_DECIMALS_SCALE: f64 = 10.0;
 
@@ -25,11 +26,11 @@ pub struct RideRecap {
     /// Climbs and sprint blocks ridden to their end.
     pub climbs_done: u32,
     pub sprints_done: u32,
-    /// About this far (one decimal), at the cadences the ride asked for: km, or miles on a bike that shows mph.
+    /// About this far (one decimal) on the ride's course: km, or miles on a bike that shows mph.
     pub distance: f32,
     pub miles: bool,
-    /// The distance uses this bike's calibration (else a typical bike's).
-    pub calibrated: bool,
+    /// The average power asked for over the time ridden (W; 0 when nothing was).
+    pub average_w: u16,
     /// The average cadence asked for over the time ridden (0 when nothing was).
     pub average_rpm: u16,
 }
@@ -49,8 +50,9 @@ fn rpm_seconds(seg: &Segment, seconds: u32) -> f64 {
     work_rpm * f64::from(work_s) + f64::from(iv.rest_cadence.center()) * f64::from(seconds - work_s)
 }
 
-/// The recap of `workout` after `elapsed_s` seconds on `bike` (`elapsed_s` past the end is the whole ride).
-pub fn recap(workout: &Workout, bike: &BikeProfile, elapsed_s: u32) -> RideRecap {
+/// The recap of `workout` after `elapsed_s` seconds for `rider` on `bike` (`elapsed_s` past the end is the whole
+/// ride).
+pub fn recap(workout: &Workout, bike: &BikeProfile, rider: &RiderProfile, elapsed_s: u32) -> RideRecap {
     let total_s = workout.total_seconds();
     let elapsed_s = elapsed_s.min(total_s);
     let mut out = RideRecap {
@@ -58,7 +60,6 @@ pub fn recap(workout: &Workout, bike: &BikeProfile, elapsed_s: u32) -> RideRecap
         elapsed_s,
         total_s,
         parts_total: workout.segments.len() as u32,
-        calibrated: bike.kph_per_rpm > 0.0,
         miles: bike.console == ConsoleUnit::Mph,
         ..RideRecap::default()
     };
@@ -76,8 +77,9 @@ pub fn recap(workout: &Workout, bike: &BikeProfile, elapsed_s: u32) -> RideRecap
         }
         start = start.saturating_add(seg.seconds);
     }
-    let km = turns * f64::from(bike.distance_factor()) / SECONDS_PER_HOUR;
-    let shown = if out.miles { km / f64::from(KPH_PER_MPH) } else { km };
+    let (km, average_w) = totals(workout, rider, elapsed_s);
+    out.average_w = average_w;
+    let shown = if out.miles { f64::from(km) / f64::from(KPH_PER_MPH) } else { f64::from(km) };
     out.distance = ((shown * DISTANCE_DECIMALS_SCALE).round() / DISTANCE_DECIMALS_SCALE) as f32;
     if elapsed_s > 0 {
         out.average_rpm = (turns / f64::from(elapsed_s)).round() as u16;
@@ -89,6 +91,7 @@ pub fn recap(workout: &Workout, bike: &BikeProfile, elapsed_s: u32) -> RideRecap
 mod tests {
     use super::*;
     use crate::exercise::model::{Interval, RpmRange, Target};
+    use crate::exercise::power::RiderLevel;
 
     fn part(kind: SegmentKind, seconds: u32, rpm: u16) -> Segment {
         Segment { kind, seconds, target: Target::Cadence { min_rpm: rpm, max_rpm: rpm }, ..Segment::default() }
@@ -110,33 +113,40 @@ mod tests {
         }
     }
 
+    const MEDIUM: RiderProfile = RiderProfile { weight_kg: 75.0, level: RiderLevel::Medium, ftp_w: 0 };
+
     #[test]
     fn a_finished_ride_counts_everything() {
         let bike = BikeProfile { console: ConsoleUnit::Kph, kph_per_rpm: 0.3, ..BikeProfile::default() };
-        let r = recap(&ride(), &bike, 9999);
-        assert!(r.completed && r.calibrated);
+        let r = recap(&ride(), &bike, &MEDIUM, 9999);
+        assert!(r.completed);
         assert_eq!((r.elapsed_s, r.total_s), (1800, 1800));
         assert_eq!((r.parts_done, r.parts_total, r.climbs_done, r.sprints_done), (4, 4, 1, 1));
-        // 600 s at 80, 600 s at 60, 40 s at 110 + 80 s at 80, 480 s at 70: 128400 turns x 0.3 / 3600
-        assert_eq!((r.distance, r.miles), (10.7, false));
+        // the course's distance: a warm-up at ~26 km/h, a climb under 15 km/h, a sprint, a descent near 50
+        assert!((12.0..=17.0).contains(&r.distance), "{}", r.distance);
+        assert!(!r.miles);
+        assert!((100..=200).contains(&r.average_w), "{}", r.average_w);
         let mph = BikeProfile { console: ConsoleUnit::Mph, ..bike };
-        assert_eq!((recap(&ride(), &mph, 9999).distance, recap(&ride(), &mph, 9999).miles), (6.6, true));
+        let miles = recap(&ride(), &mph, &MEDIUM, 9999);
+        assert!(miles.miles && (miles.distance - r.distance / 1.609_344).abs() < 0.1);
         assert_eq!(r.average_rpm, 71);
+        // the same ride is longer for a stronger rider
+        let strong = RiderProfile { level: RiderLevel::Advanced, ..MEDIUM };
+        assert!(recap(&ride(), &bike, &strong, 9999).distance > r.distance);
     }
 
     #[test]
     fn stopping_early_counts_what_was_ridden() {
         let bike = BikeProfile::default();
-        // the warm-up and half the climb: 600 s at 80 + 300 s at 60, on a typical bike (0.25 km/h per RPM)
-        let r = recap(&ride(), &bike, 900);
-        assert!(!r.completed && !r.calibrated);
+        let r = recap(&ride(), &bike, &MEDIUM, 900);
+        assert!(!r.completed);
         assert_eq!((r.parts_done, r.climbs_done, r.sprints_done), (1, 0, 0));
-        assert_eq!(r.distance, 4.6);
+        assert!(r.distance > 3.0 && r.distance < 7.0, "{}", r.distance);
         // inside the first sprint: 10 s of work count at the sprint's cadence
-        let into_sprint = recap(&ride(), &bike, 1210);
+        let into_sprint = recap(&ride(), &bike, &MEDIUM, 1210);
         assert_eq!((into_sprint.parts_done, into_sprint.climbs_done, into_sprint.sprints_done), (2, 1, 0));
-        let nothing = recap(&ride(), &bike, 0);
-        assert_eq!((nothing.distance, nothing.average_rpm, nothing.parts_done), (0.0, 0, 0));
-        assert!(!recap(&Workout { segments: Vec::new(), ..Workout::default() }, &bike, 10).completed);
+        let nothing = recap(&ride(), &bike, &MEDIUM, 0);
+        assert_eq!((nothing.distance, nothing.average_rpm, nothing.average_w, nothing.parts_done), (0.0, 0, 0, 0));
+        assert!(!recap(&Workout { segments: Vec::new(), ..Workout::default() }, &bike, &MEDIUM, 10).completed);
     }
 }

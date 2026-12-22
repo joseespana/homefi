@@ -1113,7 +1113,11 @@ pub fn on_player(app: &AppHandle, snapshot: &Snapshot) {
     let fading = snapshot.fading.as_ref();
     let current = fading.map(|f| &f.to).or(heard);
     let position_ms = fading.map_or(snapshot.position_ms, |f| fade_position_ms(f, heard, snapshot.position_ms));
-    let bike = lock(&app.state::<AppState>().settings).exercise.bike;
+    let (bike, rider) = {
+        let state = app.state::<AppState>();
+        let settings = lock(&state.settings);
+        (settings.exercise.bike, settings.exercise.rider.clamped())
+    };
     let now = now_ms();
     let (want_lyrics, lyrics_offset_ms) = tv_lyrics_wanted(app);
 
@@ -1130,7 +1134,7 @@ pub fn on_player(app: &AppHandle, snapshot: &Snapshot) {
                 r.seen_last |= i + 1 == plan.songs.len();
                 r.last_index = i;
                 r.swapped_at = None;
-                let view = RideClock::view_on(&plan, &bike, i, position_ms, now);
+                let view = RideClock::view_on(&plan, &bike, &rider, i, position_ms, now);
                 // a song longer than its part is cut there: the player moves on, once per song
                 let skip = view.skip_to_next && r.skip_requested_for != Some(i);
                 if skip {
@@ -1149,7 +1153,7 @@ pub fn on_player(app: &AppHandle, snapshot: &Snapshot) {
                 && (current.is_none() || snapshot.status == Status::Stopped)
                 && (r.seen_last || upcoming_empty) =>
             {
-                let view = RideClock::view_on(&plan, &bike, plan.songs.len(), 0, now);
+                let view = RideClock::view_on(&plan, &bike, &rider, plan.songs.len(), 0, now);
                 r.stage = Stage::Finished;
                 r.last = Some((view.clone(), false));
                 (Stage::Finished, view, false, None)
@@ -1360,9 +1364,18 @@ async fn tv_for_ride(app: &AppHandle, run: u64, sharing: bool) {
         let Some(plan) = r.plan.clone().filter(|_| r.run == run) else { return };
         (plan, app.state::<AppState>().settings().exercise.tv_audio == TvAudio::Tv)
     };
-    let (pulse_style, course_look, course_summits, course_rider, callouts) = {
+    let (pulse_style, course_look, course_summits, course_rider, callouts, big_number, show_speed, miles) = {
         let s = app.state::<AppState>().settings().exercise;
-        (s.pulse_style, s.course_look, s.course_summits, s.course_rider, s.ride_callouts)
+        (
+            s.pulse_style,
+            s.course_look,
+            s.course_summits,
+            s.course_rider,
+            s.ride_callouts,
+            s.ride_big_number,
+            s.show_course_speed,
+            s.bike.console == ex::ConsoleUnit::Mph,
+        )
     };
     let hot_points = ex::hot_points(&plan.workout);
     let session = |audio: TvAudio, listen: Option<RideListen>| TvSession {
@@ -1377,6 +1390,9 @@ async fn tv_for_ride(app: &AppHandle, run: u64, sharing: bool) {
         hot_points: hot_points.clone(),
         course_rider,
         callouts,
+        big_number,
+        show_speed,
+        miles,
     };
     let begin = |audio: TvAudio, listen: Option<RideListen>| {
         if let Some(tv) = lock(&exercise.tv).as_ref() {
@@ -1533,10 +1549,34 @@ pub fn exercise_hot_points(workout: ex::Workout) -> Vec<ex::HotPoint> {
     ex::hot_points(&workout)
 }
 
-/// What a ride came to after `elapsed_s` seconds: parts done and about how far (for the summary).
+/// What a ride came to after `elapsed_s` seconds for `rider`: parts done, about how far on the course and the
+/// average power (for the summary).
 #[tauri::command]
-pub fn exercise_recap(workout: ex::Workout, bike: ex::BikeProfile, elapsed_s: u32) -> ex::RideRecap {
-    ex::recap(&workout, &bike.clamped(), elapsed_s)
+pub fn exercise_recap(
+    workout: ex::Workout,
+    bike: ex::BikeProfile,
+    rider: ex::RiderProfile,
+    elapsed_s: u32,
+) -> ex::RideRecap {
+    ex::recap(&workout, &bike.clamped(), &rider.clamped(), elapsed_s)
+}
+
+/// Every part of `workout` at steady state for `rider`: watts, speed and grade (one call per plan preview).
+#[tauri::command]
+pub fn exercise_course_parts(workout: ex::Workout, rider: ex::RiderProfile) -> Vec<ex::PartCourse> {
+    ex::course_parts(&workout, &rider.clamped())
+}
+
+/// The watts asked for `effort` (1..=10) of `rider`, with the range shown around it.
+#[tauri::command]
+pub fn exercise_power_target(rider: ex::RiderProfile, effort: u8) -> ex::PowerTarget {
+    ex::power_target(&rider.clamped(), effort)
+}
+
+/// The rider's FTP in watts: their own, or the estimate from level and weight ("Estimated ≈ 188 W").
+#[tauri::command]
+pub fn exercise_rider_ftp(rider: ex::RiderProfile) -> u16 {
+    rider.ftp_w()
 }
 
 /// The target of an RPM range in the bike's unit (RPM until the speed is calibrated).

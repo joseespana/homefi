@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -74,11 +75,15 @@ fun RideSummary(state: RideUi.Finished, session: RideSession) {
             Stat(R.string.ex_stat_cadence, stringResource(R.string.ex_stat_cadence_value, recap.averageRpm.toInt()), Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Stat(R.string.ex_stat_power, stringResource(R.string.ex_stat_power_value, recap.averageW.toInt()), Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Stat(R.string.ex_stat_climbs, "${recap.climbsDone}", Modifier.weight(1f))
             Stat(R.string.ex_stat_sprints, "${recap.sprintsDone}", Modifier.weight(1f))
         }
         Text(
-            stringResource(if (recap.calibrated) R.string.ex_recap_note else R.string.ex_recap_note_typical) + " " + stringResource(R.string.ex_guide),
+            stringResource(R.string.ex_recap_note) + " " + stringResource(R.string.ex_guide),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Button(onClick = session::again, modifier = Modifier.fillMaxWidth().height(64.dp)) { Text(stringResource(R.string.ex_again)) }

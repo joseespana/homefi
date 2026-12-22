@@ -332,7 +332,8 @@ fn chat_system_prompt(request: &RideRequest, lang: Lang) -> String {
          understood and ask ONE question if something important is missing (length, how hard, genres). Call \
          {SUGGEST_REPLIES} with 2 to 4 short answers every time. Whenever you learn something, call {SET_WORKOUT} \
          with it. Cadence is in RPM: warm-up 80-95, flat 85-100, seated climb 60-80, standing climb 55-70, sprints \
-         100-120 work and 80-90 rest. Be kind to beginners. Never list songs in the chat: HomeFi picks them later \
+         100-120 work and 80-90 rest. Effort 1-10 means power zones: 3 recovery, 5 steady (about 80 % of the \
+         rider's threshold power), 7 hard climb (about 105 %), 9 sprint (about 140 %). Be kind to beginners. Never list songs in the chat: HomeFi picks them later \
          from the genres. Always write a reply, never only call tools. {DATA_RULE} {}",
         request.minutes,
         request.style,

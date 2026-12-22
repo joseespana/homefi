@@ -112,6 +112,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.role
+import com.perseusoft.homefi.core.BigNumber
+import com.perseusoft.homefi.core.CourseView
+import kotlin.math.roundToInt
 import com.perseusoft.homefi.core.HotPoint
 import com.perseusoft.homefi.core.RideView
 import com.perseusoft.homefi.core.StepView
@@ -284,7 +287,7 @@ private fun RideScreen(plan: RidePlan, session: RideSession) {
                 }
                 Column(Modifier.weight(1.5f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TopRow(current, zone, session::close, showClock = false) { if (!bigControls) IconControls(actions) }
-                    MountainBlock(plan, hotPoints, current, map, Modifier.weight(1f))
+                    MountainBlock(plan, hotPoints, current, map, settings, Modifier.weight(1f))
                     TvChip(tv)
                 }
                 if (bigControls) BigControls(actions, vertical = true)
@@ -303,7 +306,7 @@ private fun RideScreen(plan: RidePlan, session: RideSession) {
                     EffortLine(v, zone)
                     PositionAndSong(current, swap)
                     NextCard(current)
-                    MountainBlock(plan, hotPoints, current, map, Modifier.height((mountainDp + PROGRESS_ROW_DP).dp))
+                    MountainBlock(plan, hotPoints, current, map, settings, Modifier.height((mountainDp + PROGRESS_ROW_DP).dp))
                     TvChip(tv)
                 }
                 if (bigControls) BigControls(actions, vertical = false)
@@ -457,7 +460,13 @@ private fun NextCard(frame: RideFrame) {
     val zone = next.kind.zoneColor()
     val soon = v.notice
     val shape = RoundedCornerShape(12.dp)
-    val line = stringResource(R.string.ex_next_line_unit, next.shown.withUnit(), stringResource(next.position.nameRes()))
+    val settings by LocalContext.current.homefi.settings.exercise.collectAsStateWithLifecycle()
+    val target = if (settings.rideBigNumber == BigNumber.WATTS && next.powerW > 0u) {
+        stringResource(R.string.ex_watts_about, next.powerW.toInt()) + " · " + stringResource(R.string.ex_ring_approx_rpm, next.shown.rpm.toInt())
+    } else {
+        next.shown.withUnit()
+    }
+    val line = stringResource(R.string.ex_next_line_unit, target, stringResource(next.position.nameRes()))
     val announce = stringResource(R.string.ex_next_in, stringResource(next.kind.nameRes()), clock(v.remainingS.toInt()), next.shown.rpm.toInt())
     val outline = if (soon) null else PathEffect.dashPathEffect(floatArrayOf(DASH_PX, DASH_GAP_PX))
     Row(
@@ -494,8 +503,8 @@ private const val DASH_PX = 14f
 private const val DASH_GAP_PX = 10f
 
 /**
- * The big target inside the beat pulse: RPM, or the bike's speed with "≈ N RPM" under it once calibrated. In a sprint
- * block the work or rest cadence and GO / REST.
+ * The big number inside the beat pulse: the watts to hold with the range and "≈ N RPM" under it, or (setting) the
+ * RPM, or the bike's speed once calibrated. In a sprint block the work or rest target and GO / REST.
  */
 @Composable
 private fun Ring(frame: RideFrame, settings: com.perseusoft.homefi.core.ExerciseSettings, zone: Color, sizeDp: Int) {
@@ -506,12 +515,20 @@ private fun Ring(frame: RideFrame, settings: com.perseusoft.homefi.core.Exercise
         else -> zone
     }
     val speed = v.shown.unit != TargetUnit.RPM
-    val digits = v.shown.valueText()
-    val unitText = stringResource(v.shown.unit.labelRes())
-    val description = if (speed) {
-        stringResource(R.string.ex_target_speed, digits, unitText, v.shown.rpm.toInt())
-    } else {
-        stringResource(R.string.ex_target_rpm, v.targetRpm.toInt())
+    // watts to hold is the big number (the knob is the rider's); with no power for the part the cadence ring stays
+    val watts = settings.rideBigNumber == BigNumber.WATTS && v.power.watts > 0u
+    val rpm = v.shown.rpm.toInt()
+    val digits = if (watts) v.power.watts.toString() else v.shown.valueText()
+    val unitText = if (watts) stringResource(R.string.ex_watts_unit) else stringResource(v.shown.unit.labelRes())
+    val detail = when {
+        watts -> stringResource(R.string.ex_watts_range, v.power.minW.toInt(), v.power.maxW.toInt()) + " · " + stringResource(R.string.ex_ring_approx_rpm, rpm)
+        speed -> stringResource(R.string.ex_ring_approx_rpm, rpm)
+        else -> null
+    }
+    val description = when {
+        watts -> stringResource(R.string.ex_target_watts, v.power.watts.toInt(), v.power.minW.toInt(), v.power.maxW.toInt(), rpm)
+        speed -> stringResource(R.string.ex_target_speed, digits, unitText, rpm)
+        else -> stringResource(R.string.ex_target_rpm, v.targetRpm.toInt())
     }
     val unitSp = (RING_UNIT_PER_RING * sizeDp).coerceIn(12f, 16f)
     BeatPulse(
@@ -540,13 +557,13 @@ private fun Ring(frame: RideFrame, settings: com.perseusoft.homefi.core.Exercise
             Text(
                 digits,
                 // the number grows and shrinks with the ring (a short phone gets a smaller ring)
-                fontSize = (if (speed) SPEED_SP_PER_RING * sizeDp else (if (digits.length > 2) RPM_SP_THREE_DIGITS else RPM_SP) * sizeDp.toFloat() / RING_DP).sp,
+                fontSize = (if (speed && !watts) SPEED_SP_PER_RING * sizeDp else (if (digits.length > 2) RPM_SP_THREE_DIGITS else RPM_SP) * sizeDp.toFloat() / RING_DP).sp,
                 fontWeight = FontWeight.ExtraBold, color = tint, textAlign = TextAlign.Center, maxLines = 1,
             )
             Text(unitText, fontSize = unitSp.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (speed) {
+            if (detail != null) {
                 Text(
-                    stringResource(R.string.ex_ring_approx_rpm, v.shown.rpm.toInt()),
+                    detail,
                     fontSize = (RING_SMALL_PER_RING * sizeDp).coerceIn(12f, 18f).sp,
                     fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -600,7 +617,8 @@ private class MapState(val karaoke: Boolean, val haptic: Boolean, val onToggle: 
 /** The mountain (or, in karaoke, the song's lyrics) with the step chip over it, and under it the progress row. */
 @Composable
 private fun MountainBlock(
-    plan: RidePlan, hotPoints: List<HotPoint>, frame: RideFrame, map: MapState, modifier: Modifier,
+    plan: RidePlan, hotPoints: List<HotPoint>, frame: RideFrame, map: MapState,
+    settings: com.perseusoft.homefi.core.ExerciseSettings, modifier: Modifier,
 ) {
     val v = frame.view
     val zone = v.kind.zoneColor()
@@ -617,6 +635,9 @@ private fun MountainBlock(
             }
             KaraokeToggle(map, zone, Modifier.align(Alignment.TopStart))
             StepChip(v.step, zone, map.haptic, Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
+            if (settings.showCourseSpeed && !map.karaoke) {
+                CourseSpeedPill(v.course, settings.usesMiles(), zone, Modifier.align(Alignment.BottomStart).padding(8.dp))
+            }
         }
         Row(Modifier.height(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(clock(v.elapsedS.toInt()), fontSize = 12.sp)
@@ -626,6 +647,22 @@ private fun MountainBlock(
             Text(clock(v.totalS.toInt()), fontSize = 12.sp)
         }
     }
+}
+
+/** The speed the watts give on this slope, by the rider on the map: "31 km/h · 5 %". Read by a screen reader as words. */
+@Composable
+private fun CourseSpeedPill(course: CourseView, miles: Boolean, zone: Color, modifier: Modifier) {
+    val speed = courseSpeedText(course.speedKph, miles)
+    val grade = course.gradePct.roundToInt()
+    val description = stringResource(R.string.ex_course_speed_cd, speed, grade)
+    Text(
+        stringResource(R.string.ex_course_pill, speed, grade),
+        modifier = modifier
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = KARAOKE_OFF_ALPHA), CircleShape)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .semantics { contentDescription = description },
+        color = zone, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+    )
 }
 
 /** The mic over the map: lyrics in place of the mountain, and back. Lit in the zone colour while the lyrics show. */

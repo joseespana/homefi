@@ -84,4 +84,6 @@
     <string name="tv_ride_from">Ride from %1$s</string>
     <string name="tv_ride_watch">Watch</string>
     <string name="tv_ride_opening">Opening in %1$d s</string>
+    <string name="tv_rider_level">Rider</string>
+    <string name="tv_rider_weight">Weight</string>
 </resources>

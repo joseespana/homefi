@@ -25,6 +25,7 @@ import {
   zoneName,
   type ExerciseSettings,
   type ExerciseState,
+  type RiderProfile,
   type ExerciseTurn,
   type HotPoint,
   type MonitorView,
@@ -112,6 +113,11 @@ class ExerciseStore {
   buildError = $state<string | null>(null);
   /** The plan the last build answered (until the stage event carries it). */
   built = $state.raw<RideBuilt | null>(null);
+  /** "Which rider are you?" is open (once, when Exercise first opens). */
+  riderOpen = $state(false);
+  /** The rider's answer is being saved: its button loads. */
+  riderSaving = $state(false);
+  private riderPrompted = false;
   /** The health notice is open; `after` is what waits for "I understand". */
   noticeOpen = $state(false);
   noticeText = $state("");
@@ -251,7 +257,7 @@ class ExerciseStore {
     const workout = this.plan?.workout;
     if (!workout) return;
     try {
-      this.recap = await exerciseApi.recap($state.snapshot(workout) as typeof workout, $state.snapshot(this.settings.bike), elapsedS);
+      this.recap = await exerciseApi.recap($state.snapshot(workout) as typeof workout, $state.snapshot(this.settings.bike), $state.snapshot(this.settings.rider), elapsedS);
       this.recapMarker = marker;
     } catch {}
   }
@@ -274,10 +280,30 @@ class ExerciseStore {
     if (v.finished) return;
     if (v.segment_index !== this.lastSegment) {
       this.lastSegment = v.segment_index;
-      this.live = `${zoneName(v.kind)}, ${shownLabel(v.shown, v.target_rpm)}, ${positionLabel(v.position).toLowerCase()}`;
+      const target = this.settings.ride_big_number === "watts" && v.power?.watts ? `about ${v.power.watts} watts` : shownLabel(v.shown, v.target_rpm);
+      this.live = `${zoneName(v.kind)}, ${target}, ${positionLabel(v.position).toLowerCase()}`;
     } else if (v.notice && v.next && this.announcedNotice !== v.segment_index) {
       this.announcedNotice = v.segment_index;
-      this.live = `Next: ${zoneName(v.next.kind)}, ${shownLabel(v.next.shown, v.next.target_rpm)}, ${positionLabel(v.next.position).toLowerCase()}`;
+      const target = this.settings.ride_big_number === "watts" && v.next.power_w ? `about ${v.next.power_w} watts` : shownLabel(v.next.shown, v.next.target_rpm);
+      this.live = `Next: ${zoneName(v.next.kind)}, ${target}, ${positionLabel(v.next.position).toLowerCase()}`;
+    }
+  }
+
+  /** Asks "Which rider are you?" once: when Exercise opens with the settings read and the question never answered. */
+  askRiderOnce() {
+    if (this.riderPrompted || !app.settings || this.settings.rider_asked) return;
+    this.riderPrompted = true;
+    this.riderOpen = true;
+  }
+  /** The answer (null: "Not now", the level stays beginner); either way it is not asked again. */
+  async answerRider(rider: RiderProfile | null) {
+    if (this.riderSaving) return;
+    this.riderSaving = true;
+    try {
+      await this.saveSettings({ ...(rider ? { rider } : {}), rider_asked: true });
+      this.riderOpen = false;
+    } finally {
+      this.riderSaving = false;
     }
   }
 

@@ -1,8 +1,9 @@
 <script lang="ts">
   // Preview (docs/EXERCISE_UI.md §3.3): the built course and, part by part, the song, the tempo fit and
   // the notes. The ride's playlist is saved when it starts. Hovering a part of the mountain lights its row.
-  import { BUILD_STEPS, FIT_TOOLTIP, buildStepOf, clock, courseText, describeWorkout, effortWord, exerciseApi, fitOf, partsOf, positionIcon, positionLabel, unitLabel, zoneName, zoneVar, type PlannedSong, type ShownTarget } from "../../lib/exercise-api";
+  import { BUILD_STEPS, FIT_TOOLTIP, buildStepOf, clock, courseText, describeWorkout, effortWord, exerciseApi, fitOf, partsOf, positionIcon, positionLabel, unitLabel, zoneName, zoneVar, type PartCourse, type PlannedSong, type ShownTarget } from "../../lib/exercise-api";
   import { exercise } from "../../lib/exercise.svelte";
+  import { speedText, wattsText } from "../../lib/rider";
   import { app } from "../../lib/state.svelte";
   import { onDestroy } from "svelte";
   import Cover from "../Cover.svelte";
@@ -21,12 +22,29 @@
   const tolerance = $derived(exercise.settings.cadence_tolerance_rpm);
   const bike = $derived(exercise.settings.bike);
 
+  // each part's watts and course speed for this rider (the core's physics; one call per plan and rider)
+  const rider = $derived(exercise.settings.rider);
+  const miles = $derived(bike.console === "mph");
+  const wattsFirst = $derived(exercise.settings.ride_big_number === "watts");
+  let course = $state.raw<PartCourse[]>([]);
+  $effect(() => {
+    const r = $state.snapshot(rider);
+    const workout = $state.snapshot(plan.workout) as typeof plan.workout;
+    let stale = false;
+    exerciseApi
+      .courseParts(workout, r)
+      .then((list) => !stale && (course = list))
+      .catch(() => !stale && (course = []));
+    return () => (stale = true);
+  });
+  const courseOf = (i: number) => course.find((c) => c.segment_index === i);
+
   // each part's target in the unit of the bike's console (the core converts; RPM until the bike is calibrated)
   let shown = $state.raw<ShownTarget[]>([]);
   $effect(() => {
     const b = $state.snapshot(bike);
     const ranges = segments.map((s) => [s.target.min_rpm, s.target.max_rpm] as const);
-    if ((b.console !== "kph" && b.console !== "mph") || b.kph_per_rpm <= 0) {
+    if (wattsFirst || (b.console !== "kph" && b.console !== "mph") || b.kph_per_rpm <= 0) {
       shown = [];
       return;
     }
@@ -36,14 +54,24 @@
       .catch(() => !stale && (shown = []));
     return () => (stale = true);
   });
+  const rpmOf = (i: number) => {
+    const seg = segments[i];
+    return seg.target.min_rpm === seg.target.max_rpm ? String(seg.target.min_rpm) : `${seg.target.min_rpm} to ${seg.target.max_rpm}`;
+  };
+  /** The part's target: watts first (with the course speed under), else the cadence in the console's unit. */
   const pedal = (i: number) => {
     const seg = segments[i];
+    const c = courseOf(i);
+    if (wattsFirst && c && c.power_w > 0) {
+      const rest = c.rest_power_w > 0 ? ` · rest ${wattsText(c.rest_power_w)}` : "";
+      return { text: wattsText(c.power_w), unit: "", sub: `${speedText(c.speed_kph, miles)} · ${rpmOf(i)} RPM${rest}` };
+    }
     const sh = shown[i];
     if (sh && sh.unit !== "rpm") {
       const one = sh.min.toFixed(1) === sh.max.toFixed(1);
-      return { text: one ? sh.value.toFixed(1) : `${sh.min.toFixed(1)}–${sh.max.toFixed(1)}`, unit: unitLabel(sh.unit) };
+      return { text: one ? sh.value.toFixed(1) : `${sh.min.toFixed(1)}–${sh.max.toFixed(1)}`, unit: unitLabel(sh.unit), sub: "" };
     }
-    return { text: seg.target.min_rpm === seg.target.max_rpm ? String(seg.target.min_rpm) : `${seg.target.min_rpm} to ${seg.target.max_rpm}`, unit: "RPM" };
+    return { text: rpmOf(i), unit: "RPM", sub: "" };
   };
   const effortText = (i: number) => {
     const seg = segments[i];
@@ -155,16 +183,17 @@
 
   <section class="card table" bind:this={rows}>
     <div class="plan head" aria-hidden="true">
-      <span></span><span>Part</span><span>Time</span><span>Pedal</span><span>Effort</span><span>Song</span><span class="beatcell">Beat</span><span></span><span></span>
+      <span></span><span>Part</span><span>Time</span><span>{wattsFirst ? "Power" : "Pedal"}</span><span>Effort</span><span>Song</span><span class="beatcell">Beat</span><span></span><span></span>
     </div>
     {#each segments as seg, i}
       {@const song = songOf(i)}
       {@const fit = song ? fitOf(song, tolerance) : null}
+      {@const pd = pedal(i)}
       <div class="plan" class:hot={active === i} data-row={i} role="row" tabindex="-1" onmouseenter={() => (active = i)} onmouseleave={() => (active = null)} style:--c={zoneVar(seg.kind)}>
         <i class="dot" aria-hidden="true"></i>
         <span class="part"><b>{zoneName(seg.kind)}</b><small><Icon name={positionIcon(seg.position)} size={13} />{positionLabel(seg.position)}</small></span>
         <span class="num">{clock(seg.seconds)}</span>
-        <span class="num">{pedal(i).text}<small>{pedal(i).unit}</small></span>
+        <span class="num pedal">{pd.text}{#if pd.unit}<small>{pd.unit}</small>{/if}{#if pd.sub}<small class="sub">{pd.sub}</small>{/if}</span>
         <span class="num" title={seg.steps?.length ? `${effortWord(seg.effort)}, ${seg.steps.length} resistance steps` : effortWord(seg.effort)}>{effortText(i)}</span>
         <span class="song">
           {#if song}
@@ -316,7 +345,7 @@
   }
   .plan {
     display: grid;
-    grid-template-columns: 14px minmax(130px, 170px) 60px 112px 62px minmax(0, 1fr) minmax(190px, 250px) 88px 36px;
+    grid-template-columns: 14px minmax(130px, 170px) 60px 170px 62px minmax(0, 1fr) minmax(190px, 250px) 88px 36px;
     gap: 12px;
     align-items: center;
     min-height: 60px;
@@ -359,6 +388,12 @@
     font-weight: 600;
     display: flex;
     flex-direction: column;
+  }
+  .pedal .sub {
+    display: block;
+    margin: 0;
+    font-size: 12px;
+    white-space: nowrap;
   }
   .num small {
     font-weight: 400;
@@ -469,7 +504,7 @@
   /* (last, so it wins over the rules above) a laptop window: the beat tag moves under its song instead of squeezing it */
   @container plan-table (max-width: 920px) {
     .plan {
-      grid-template-columns: 14px minmax(110px, 150px) 52px 104px 46px minmax(0, 1fr) 88px 36px;
+      grid-template-columns: 14px minmax(110px, 150px) 52px 150px 46px minmax(0, 1fr) 88px 36px;
       gap: 4px 10px;
     }
     .plan .beatcell {

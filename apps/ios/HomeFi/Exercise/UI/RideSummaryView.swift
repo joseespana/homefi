@@ -41,15 +41,19 @@ struct RideSummaryView: View {
                         Stat(label: ex("ex_stat_distance"), value: recap.distanceText)
                     }
                     GridRow {
-                        Stat(label: ex("ex_stat_parts"), value: ex("ex_stat_parts_value", Int(recap.partsDone), Int(recap.partsTotal)))
+                        Stat(label: ex("ex_stat_power"), value: recap.averageW > 0 ? ex("ex_stat_power_value", Int(recap.averageW)) : "-")
                         Stat(label: ex("ex_stat_cadence"), value: ex("ex_stat_cadence_value", Int(recap.averageRpm)))
                     }
                     GridRow {
+                        Stat(label: ex("ex_stat_parts"), value: ex("ex_stat_parts_value", Int(recap.partsDone), Int(recap.partsTotal)))
                         Stat(label: ex("ex_stat_climbs"), value: "\(recap.climbsDone)")
+                    }
+                    GridRow {
                         Stat(label: ex("ex_stat_sprints"), value: "\(recap.sprintsDone)")
+                        Color.clear
                     }
                 }
-                Text((recap.calibrated ? ex("ex_recap_note") : ex("ex_recap_note_typical")) + " " + ex("ex_guide"))
+                Text(ex("ex_recap_note") + " " + ex("ex_guide"))
                     .font(.footnote).foregroundStyle(.secondary)
                 Button { ride.again() } label: { Text(ex("ex_again")).frame(maxWidth: .infinity, minHeight: 48) }
                     .buttonStyle(.borderedProminent).controlSize(.large)

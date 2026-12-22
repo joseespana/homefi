@@ -80,9 +80,18 @@ Practical numbers, general knowledge; all are defaults in `exercise::presets`, a
   A song fits a segment if `|bpm × ratio − target| ≤ tolerance` (default 4 RPM) for an allowed ratio.
 - **Phrases.** Pop and dance music moves in 8-beat bars / 32-beat phrases; jumps and interval
   changes land on phrase boundaries (the builder snaps work/rest lengths to whole bars).
-- **Beginner caps** (`beginner_mode`, on): cadence 60–110, standing never under 60 RPM (knees),
-  sprints ≤ 30 s with work:rest 1:2, effort ≤ 8, 20–30 min rides. Effort is shown as words plus the
+- **Level caps** (`rider.level`, beginner by default): beginner = cadence 60–110, standing never under
+  60 RPM (knees), sprints ≤ 30 s with work:rest 1:2, effort ≤ 8; medium = cadence 55–120, effort ≤ 9,
+  sprints ≤ 45 s with rest ≥ work; advanced = the model's limits. Effort is shown as words plus the
   number ("Comfortable 4", "Hard 7"): a resistance cue, not a measurement.
+- **Power and course** (`exercise/power.rs`, `exercise/course.rs`). Target power is the main guidance: an
+  effort 1..10 is a zone of the rider's FTP (35, 45, 55, 65, 80, 92, 105, 120, 140, 175 %), the FTP is the
+  rider's own (`rider.ftp_w`, 0 = estimated) or weight × 1.75 / 2.5 / 3.5 W/kg for beginner / medium /
+  advanced. Each part has a real grade from its kind and effort (`power::grade_pct`), the one source of the
+  mountain and of the physics: P = v·(m·g·(grade + Crr) + ½·ρ·CdA·v²) solved for v by bisection (bike 10 kg
+  on top of the rider's weight, descents capped at 55 km/h, shown speed with a 4 s lag). The course speed and
+  distance are a pure function of (workout, rider, time), so the ride screen, the TV and the recap agree.
+  A guide for a bike with no power meter, never a measurement.
 - **Presets:** *First ride* 20 min (warm-up, flat, seated climb, recovery, cool-down), *Easy 30*
   (adds jumps and one short interval block), *Classic 45* (two climbs, two interval blocks).
   Weights later use the same `Segment` with a different `Target` (see "Later").
@@ -171,7 +180,9 @@ the same, larger, without controls, dark by default, with the QR on the phone on
 
 ## Settings (`ExerciseSettings`, desktop and Android)
 
-`show_entry` (true), `beginner_mode` (true), `default_preset` (first_ride), `ride_minutes`
+`show_entry` (true), `rider` (level beginner, `weight_kg` 30..=200 default 75, `ftp_w` 0 or 50..=600; the old
+`beginner_mode: false` reads as medium), `rider_asked` (false), `ride_big_number` (watts / cadence, watts),
+`show_course_speed` (true), `default_preset` (first_ride), `ride_minutes`
 (20..=90 step 5, 30), `cadence_tolerance_rpm` (2..=12, 4), `allow_half_time` (true),
 `allow_double_time` (false), `sources` (library_first / tidal_first / library_only, library_first),
 `analysis_budget` (0..=50, 12), `allow_explicit` (true), `countdown_seconds` (0..=10, 3),

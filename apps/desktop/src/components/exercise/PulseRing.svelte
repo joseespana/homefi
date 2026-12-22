@@ -5,7 +5,8 @@
   // swells and glows; bar = a bar sweeps under the digits; flash = the disc flashes (capped at .22). Motion
   // "subtle" keeps only the glow, "off" a still dot that steps once per stroke (at most twice a second).
   import { untrack } from "svelte";
-  import { shownValue, unitLabel, type PulseStyle, type RideView } from "../../lib/exercise-api";
+  import { shownValue, unitLabel, type BigNumber, type PulseStyle, type RideView } from "../../lib/exercise-api";
+  import { wattsRange } from "../../lib/rider";
   import { motionWatch } from "../../lib/motionLevel.svelte";
 
   let {
@@ -16,6 +17,7 @@
     countdown,
     color,
     label,
+    bigNumber = "cadence",
   }: {
     view: RideView;
     pulseStyle: PulseStyle;
@@ -26,6 +28,8 @@
     /** The zone colour (a CSS value). */
     color: string;
     label: string;
+    /** Watts big (the cadence goes underneath) or the cadence ring. The cadence ring is the fallback when a tick has no power. */
+    bigNumber?: BigNumber;
   } = $props();
 
   /** No flash faster than 3 a second (docs/EXERCISE_UI.md §8): a faster stroke pulses every other stroke. */
@@ -43,7 +47,16 @@
   const period = $derived(stroke * Math.max(1, Math.ceil(MIN_PERIOD_MS / stroke)));
   /** The target in the console's unit: a speed with one decimal, its cadence underneath. */
   const speed = $derived(!!view.shown && view.shown.unit !== "rpm");
-  const digits = $derived(shownValue(view.shown, view.target_rpm));
+  const watts = $derived(bigNumber === "watts" && !!view.power && view.power.watts > 0);
+  const digits = $derived(watts && view.power ? String(view.power.watts) : shownValue(view.shown, view.target_rpm));
+  const unit = $derived(watts ? "W" : view.shown ? unitLabel(view.shown.unit) : "RPM");
+  const rangeLine = $derived(
+    watts && view.power
+      ? `${wattsRange(view.power)} · ≈ ${view.target_rpm} RPM`
+      : speed
+        ? `≈ ${view.target_rpm} RPM`
+        : `${view.range.min_rpm} to ${view.range.max_rpm}`,
+  );
   const small = $derived(digits.length > 2);
 
   let ring = $state<HTMLElement>();
@@ -133,8 +146,8 @@
   {#if level === "off"}<span class="dot" class:lit aria-hidden="true"></span>{/if}
   <div class="inner">
     <div class="num" class:small style:opacity={rpmShown}>{digits}</div>
-    <div class="unit" style:opacity={rpmShown}>{view.shown ? unitLabel(view.shown.unit) : "RPM"}</div>
-    <div class="range" style:opacity={rpmShown}>{speed ? `≈ ${view.target_rpm} RPM` : `${view.range.min_rpm} to ${view.range.max_rpm}`}</div>
+    <div class="unit" style:opacity={rpmShown}>{unit}</div>
+    <div class="range" style:opacity={rpmShown}>{rangeLine}</div>
     {#if pulseStyle === "bar"}<div class="barwrap" aria-hidden="true"><i bind:this={sweep}></i></div>{/if}
   </div>
   {#if countdown > 0}<div class="count" aria-hidden="true">{#key countdown}<span>{countdown}</span>{/key}</div>{/if}

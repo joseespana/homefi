@@ -118,6 +118,9 @@ struct RidePreviewView: View {
         let plan = built.plan
         let segments = plan.workout.segments
         let totalS = segments.reduce(0) { $0 + Int($1.seconds) }
+        let settings = ride.settings.settings
+        // each part's watts and course speed, from the rider (the cadence mode keeps the cadence range)
+        let courseParts = settings.rideBigNumber == .watts ? exerciseCourseParts(workout: plan.workout, rider: settings.rider) : []
         VStack(alignment: .leading, spacing: 12) {
             Text(plan.workout.name).font(.title2.weight(.semibold))
             if let problem = plan.aiProblem { RideProblem(text: problem) }
@@ -132,7 +135,8 @@ struct RidePreviewView: View {
             ForEach(plan.notes, id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
             ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
                 SegmentRow(
-                    segment: segment, bike: ride.settings.settings.bike,
+                    segment: segment, bike: settings.bike,
+                    course: courseParts.first { Int($0.segmentIndex) == index }, showSpeed: settings.showCourseSpeed,
                     // the songs of this part, with their place in the plan (the swap names a song by it)
                     songs: plan.songs.enumerated().filter { Int($0.element.segmentIndex) == index }.map { (index: $0.offset, song: $0.element) },
                     swappable: ride.settings.settings.rideSwap && rebuilding == nil,
@@ -192,6 +196,9 @@ struct RidePreviewView: View {
 private struct SegmentRow: View {
     let segment: RideSegment
     let bike: BikeProfile
+    /// The part's watts and course speed; nil in the cadence mode.
+    let course: PartCourse?
+    let showSpeed: Bool
     let songs: [(index: Int, song: PlannedSong)]
     let swappable: Bool
     @Environment(RideSession.self) private var ride
@@ -215,8 +222,16 @@ private struct SegmentRow: View {
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
     }
 
-    /// The part's cadence range in the bike's unit ("70-80 RPM", "17.4-19.2 km/h").
+    /// The part's target: "≈ 150 W · 30 km/h" (watts mode), or its cadence range in the bike's unit ("70-80 RPM").
     private var shownRange: String {
+        if let course {
+            let watts = ex("ex_stat_power_value", Int(course.powerW))
+            return showSpeed ? watts + " · " + courseSpeedText(kph: course.speedKph, miles: bike.usesMiles) : watts
+        }
+        return cadenceRange
+    }
+
+    private var cadenceRange: String {
         exerciseShownTarget(bike: bike, minRpm: segment.minRpm, maxRpm: segment.maxRpm).rangeWithUnit
     }
 

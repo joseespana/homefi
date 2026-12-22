@@ -5,6 +5,7 @@ import androidx.media3.common.Player
 import com.perseusoft.homefi.HomefiApplication
 import com.perseusoft.homefi.R
 import com.perseusoft.homefi.core.AiFeature
+import com.perseusoft.homefi.core.ConsoleUnit
 import com.perseusoft.homefi.core.ExerciseRide
 import com.perseusoft.homefi.core.ExerciseSession
 import com.perseusoft.homefi.core.ExerciseSettings
@@ -527,7 +528,7 @@ class RideSession(private val app: HomefiApplication) {
             retiredMediaIds.clear()
             swapJob?.cancel()
             _swapping.value = null
-            ride = ExerciseRide(built.plan, settings.bike)
+            ride = ExerciseRide(built.plan, settings.bike, settings.rider)
             fadeSeconds = settings.crossfadeSeconds.takeIf { fader?.setRideFade(it) == true } ?: 0f
             preparedItem = NO_ITEM
             cues.reset()
@@ -585,7 +586,7 @@ class RideSession(private val app: HomefiApplication) {
         val songIndex = itemToSong.getOrNull(itemIndex) ?: itemIndex
         val replayed = exerciseReplaySong(current, songIndex.toUInt())
         plan = replayed
-        ride = ExerciseRide(replayed, settings.bike)
+        ride = ExerciseRide(replayed, settings.bike, settings.rider)
         _ui.update { if (it is RideUi.Riding) RideUi.Riding(replayed) else it }
         preparedItem = NO_ITEM
         skippedItem = NO_ITEM
@@ -616,7 +617,7 @@ class RideSession(private val app: HomefiApplication) {
     }
 
     private fun finish(plan: RidePlan, elapsedS: Int, completed: Boolean, marker: ProfilePoint? = null) {
-        val recap = exerciseRecap(plan.workout, settings.bike, elapsedS.coerceAtLeast(0).toUInt())
+        val recap = exerciseRecap(plan.workout, settings.bike, settings.rider, elapsedS.coerceAtLeast(0).toUInt())
         loop?.cancel()
         loop = null
         swapJob?.cancel()
@@ -890,7 +891,7 @@ class RideSession(private val app: HomefiApplication) {
         val entry = newPlan.songs.getOrNull(itemToSong.getOrNull(itemIndex) ?: itemIndex)?.entry
         plan = newPlan
         ridePlaylist = playlist
-        ride = ExerciseRide(newPlan, settings.bike)
+        ride = ExerciseRide(newPlan, settings.bike, settings.rider)
         _ui.update { if (it is RideUi.Riding) RideUi.Riding(newPlan) else it }
         preparedItem = NO_ITEM
         val newId = entryMediaItem(entry ?: return, app.library::localCopy)?.mediaId ?: return
@@ -991,6 +992,9 @@ class RideSession(private val app: HomefiApplication) {
                 hotPoints = ride?.hotPoints().orEmpty(),
                 courseRider = s.courseRider,
                 callouts = s.rideCallouts,
+                bigNumber = s.rideBigNumber,
+                showSpeed = s.showCourseSpeed,
+                miles = s.bike.console == ConsoleUnit.MPH,
             ),
         )
         _tv.value = RideTvStatus(url = url.getOrNull(), audioOnTv = listen != null, waitingForTv = listen != null)

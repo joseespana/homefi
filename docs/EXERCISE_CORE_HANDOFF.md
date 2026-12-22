@@ -18,7 +18,7 @@ This note is what the app phases (Tauri/Svelte, Kotlin, Android TV) consume and 
 - Cues: `cues::{render, wav, wav_16bit_mono}`, `CueKind::ALL`. Profile: `profile(&Workout)`, `elevation_at`.
 - AI chat: `ExerciseSession::{new, start, reply}` (tool `set_workout`); one `propose_ride_songs` call per build.
 - Texts: `health_notice(lang)`, `needs_ai_message(lang)`, `style_name(lang, style)`.
-- Settings: `ExerciseSettings` (+ `lenient_exercise`, `clamped()`): show_entry, beginner_mode, default_preset,
+- Settings: `ExerciseSettings` (+ `lenient_exercise`, `clamped()`): show_entry, rider (level, weight_kg, ftp_w; replaces beginner_mode), rider_asked, ride_big_number, show_course_speed, default_preset,
   ride_minutes 30, cadence_tolerance_rpm 4, allow_half_time, allow_double_time, sources, analysis_budget 12,
   allow_explicit, countdown_seconds 3, segment_notice_seconds 10, audible_cues, cue_volume 0.8, metronome_click,
   pulse_style ring|bar|flash, pulse_offset_ms, keep_screen_on, tv_enabled, tv_audio tv|phone, tv_port 47801,

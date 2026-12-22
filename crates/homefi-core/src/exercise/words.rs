@@ -1,7 +1,7 @@
 //! Every user-facing word of Exercise mode, once, in English and Spanish. The text is returned already
 //! translated, so the apps only show it.
 
-use super::bike::{BikeProfile, ShownTarget, TargetUnit};
+use super::bike::{BikeProfile, ShownTarget, TargetUnit, KPH_PER_MPH};
 use super::model::{Position, PresetId, RpmRange, SegmentKind};
 use super::ride::{Callout, CalloutKind};
 use crate::concert::words::say;
@@ -126,24 +126,42 @@ pub(crate) fn ride_description(lang: Lang, genres: &[String]) -> String {
     say(lang, format!("A HomeFi ride · {list}"), format!("Un paseo de HomeFi · {list}"))
 }
 
-/// "Warm-up · 80-95 RPM · 90 BPM", the note of a playlist entry; with a calibrated bike the speed follows the
-/// RPM: "Warm-up · 80-95 RPM (17-19 km/h) · 90 BPM".
+/// "Warm-up · 80-95 RPM · ≈ 103 W · 90 BPM", the note of a playlist entry; with a calibrated bike the speed
+/// follows the RPM: "Warm-up · 80-95 RPM (17-19 km/h) · ≈ 103 W · 90 BPM". The power is left out when unknown.
 pub(crate) fn song_note(
     lang: Lang,
     kind: SegmentKind,
     range: RpmRange,
     bpm: Option<u16>,
     bike: &BikeProfile,
+    power_w: Option<u16>,
 ) -> String {
     let mut note = format!("{} · {}-{} RPM", segment_name(lang, kind), range.min_rpm, range.max_rpm);
     let shown = bike.target(range);
     if shown.unit != TargetUnit::Rpm {
         note.push_str(&format!(" ({:.0}-{:.0} {})", shown.min, shown.max, shown.unit.label()));
     }
+    if let Some(watts) = power_w {
+        note.push_str(&format!(" · {}", power_text(watts)));
+    }
     if let Some(bpm) = bpm {
         note.push_str(&format!(" · {bpm} BPM"));
     }
     note
+}
+
+/// "≈ 150 W": the power to hold, as a guide.
+pub(crate) fn power_text(watts: u16) -> String {
+    format!("≈ {watts} W")
+}
+
+/// "31 km/h" or "19 mph" (whole numbers), the course speed; `miles` for a console that reads mph.
+pub(crate) fn speed_text(kph: f32, miles: bool) -> String {
+    if miles {
+        format!("{:.0} mph", kph / KPH_PER_MPH)
+    } else {
+        format!("{kph:.0} km/h")
+    }
 }
 
 pub(crate) fn no_fit_note(lang: Lang, kind: SegmentKind) -> String {
@@ -422,11 +440,20 @@ mod tests {
         assert_eq!(step_chip(Lang::En, 2, 3), "Resistance +1 · 2 of 3");
         assert_eq!(step_chip(Lang::Es, 3, 3), "Resistencia +1 · 3 de 3");
         let (rpm, none) = (RpmRange::new(80, 95), BikeProfile::default());
-        assert_eq!(song_note(Lang::En, SegmentKind::WarmUp, rpm, Some(90), &none), "Warm-up · 80-95 RPM · 90 BPM");
-        assert_eq!(song_note(Lang::En, SegmentKind::WarmUp, rpm, None, &none), "Warm-up · 80-95 RPM");
+        assert_eq!(
+            song_note(Lang::En, SegmentKind::WarmUp, rpm, Some(90), &none, None),
+            "Warm-up · 80-95 RPM · 90 BPM"
+        );
+        assert_eq!(song_note(Lang::En, SegmentKind::WarmUp, rpm, None, &none, None), "Warm-up · 80-95 RPM");
+        assert_eq!(
+            song_note(Lang::Es, SegmentKind::SeatedFlat, rpm, Some(90), &none, Some(150)),
+            "Plano · 80-95 RPM · ≈ 150 W · 90 BPM"
+        );
+        assert_eq!(power_text(150), "≈ 150 W");
+        assert_eq!((speed_text(30.6, false), speed_text(30.6, true)), ("31 km/h".to_owned(), "19 mph".to_owned()));
         let kph = BikeProfile { console: crate::exercise::bike::ConsoleUnit::Kph, kph_per_rpm: 0.22, ..none };
         assert_eq!(
-            song_note(Lang::En, SegmentKind::WarmUp, rpm, Some(90), &kph),
+            song_note(Lang::En, SegmentKind::WarmUp, rpm, Some(90), &kph, None),
             "Warm-up · 80-95 RPM (18-21 km/h) · 90 BPM"
         );
         assert_eq!(ride_name(Lang::En, "", PresetId::Easy, 30), "Easy ride · 30 min");

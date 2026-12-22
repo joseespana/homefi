@@ -84,6 +84,7 @@ struct RideSetupView: View {
     @Environment(RideSession.self) private var ride
     @Environment(\.rideHasAi) private var rideHasAi
     @State private var aiReady = false
+    @State private var editingRider = false
 
     var body: some View {
         let form = ride.form
@@ -91,6 +92,10 @@ struct RideSetupView: View {
         VStack(spacing: 16) {
             RideSection(title: ex("ex_duration")) {
                 lengthControls(form)
+            }
+
+            RideSection(title: ex("ex_set_group_rider")) {
+                RiderChipButton(rider: settings.rider, miles: settings.bike.usesMiles) { editingRider = true }
             }
 
             RideSection(title: ex("ex_style")) {
@@ -140,6 +145,7 @@ struct RideSetupView: View {
         }
         .padding(.horizontal, 16)
         .onAppear { aiReady = rideHasAi() }
+        .sheet(isPresented: $editingRider) { RiderSheet() }
         .task(id: form.genres) { ride.loadSuggestions(form.genres) }
     }
 

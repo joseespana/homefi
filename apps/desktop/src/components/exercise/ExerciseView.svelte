@@ -8,6 +8,7 @@
   import BuildProgress from "./BuildProgress.svelte";
   import HealthNotice from "./HealthNotice.svelte";
   import PlanPreview from "./PlanPreview.svelte";
+  import RiderAsk from "./RiderAsk.svelte";
   import RideScreen from "./RideScreen.svelte";
   import RideSetup from "./RideSetup.svelte";
   import RideSummary from "./RideSummary.svelte";
@@ -17,6 +18,12 @@
     void app.tracks;
     void exercise.plan;
     untrack(() => exercise.refreshOffline());
+  });
+
+  // the first time Exercise opens (and never in the middle of a ride): which rider are you?
+  $effect(() => {
+    // reads the settings too: it asks as soon as they are loaded
+    if (exercise.step === "setup" && app.settings) untrack(() => exercise.askRiderOnce());
   });
 </script>
 
@@ -33,7 +40,7 @@
   <RideSetup />
 {/if}
 
-{#if exercise.noticeOpen}<HealthNotice />{/if}
+{#if exercise.riderOpen}<RiderAsk />{:else if exercise.noticeOpen}<HealthNotice />{/if}
 <div class="sr" aria-live="polite">{exercise.live}</div>
 
 <style>

@@ -91,6 +91,25 @@ pub enum PulseStyle {
 }
 mirror_enum!(PulseStyle <=> ex::PulseStyle { Ring, Bar, Flash });
 
+/// How strong the rider is: the caps of a ride and the estimate of their threshold power.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RiderLevel {
+    Beginner,
+    Medium,
+    Advanced,
+}
+mirror_enum!(RiderLevel <=> ex::RiderLevel { Beginner, Medium, Advanced });
+
+/// What the ride screen shows big.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum BigNumber {
+    /// The watts to hold (the default).
+    Watts,
+    /// The cadence ring: RPM, or the console's speed once calibrated.
+    Cadence,
+}
+mirror_enum!(BigNumber <=> ex::BigNumber { Watts, Cadence });
+
 /// How the course mountain is drawn (docs/MOUNTAIN.md).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum CourseLook {
@@ -273,6 +292,129 @@ impl From<BikeProfile> for ex::BikeProfile {
     }
 }
 
+// --------------------------------------------------------- rider and power
+
+/// The rider, for the watts a ride asks of them: weight in kg (30..=200), level and an optional FTP.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct RiderProfile {
+    pub weight_kg: f32,
+    pub level: RiderLevel,
+    /// Power at threshold (W); 0 = estimated from level and weight, else 50..=600.
+    pub ftp_w: u16,
+}
+
+impl From<ex::RiderProfile> for RiderProfile {
+    fn from(r: ex::RiderProfile) -> Self {
+        Self { weight_kg: r.weight_kg, level: r.level.into(), ftp_w: r.ftp_w }
+    }
+}
+
+impl From<RiderProfile> for ex::RiderProfile {
+    fn from(r: RiderProfile) -> Self {
+        Self { weight_kg: r.weight_kg, level: r.level.into(), ftp_w: r.ftp_w }
+    }
+}
+
+/// The power asked for an effort: the center, the range shown around it and the zone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct PowerTarget {
+    pub watts: u16,
+    pub min_w: u16,
+    pub max_w: u16,
+    pub pct_ftp: u8,
+}
+
+impl From<ex::PowerTarget> for PowerTarget {
+    fn from(t: ex::PowerTarget) -> Self {
+        Self { watts: t.watts, min_w: t.min_w, max_w: t.max_w, pct_ftp: t.pct_ftp }
+    }
+}
+
+/// The virtual course now: the grade, and the speed and distance the watts give on it.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct CourseView {
+    pub grade_pct: f32,
+    /// The speed to show: the target speed reached with 4 s of lag.
+    pub speed_kph: f32,
+    pub target_speed_kph: f32,
+    pub distance_km: f32,
+}
+
+impl From<ex::CourseView> for CourseView {
+    fn from(c: ex::CourseView) -> Self {
+        Self {
+            grade_pct: c.grade_pct,
+            speed_kph: c.speed_kph,
+            target_speed_kph: c.target_speed_kph,
+            distance_km: c.distance_km,
+        }
+    }
+}
+
+/// One part of a workout at steady state, for the plan preview.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct PartCourse {
+    pub segment_index: u32,
+    pub power_w: u16,
+    pub speed_kph: f32,
+    pub grade_pct: f32,
+    /// A sprint block's rest (0 when the part has no interval).
+    pub rest_power_w: u16,
+    pub rest_speed_kph: f32,
+}
+
+impl From<ex::PartCourse> for PartCourse {
+    fn from(p: ex::PartCourse) -> Self {
+        Self {
+            segment_index: p.segment_index,
+            power_w: p.power_w,
+            speed_kph: p.speed_kph,
+            grade_pct: p.grade_pct,
+            rest_power_w: p.rest_power_w,
+            rest_speed_kph: p.rest_speed_kph,
+        }
+    }
+}
+
+/// Every part of `workout` at steady state for `rider`: watts, speed and grade (one call per plan).
+#[uniffi::export]
+pub fn exercise_course_parts(workout: RideWorkout, rider: RiderProfile) -> Vec<PartCourse> {
+    ex::course_parts(&ex::Workout::from(workout), &ex::RiderProfile::from(rider).clamped())
+        .into_iter()
+        .map(Into::into)
+        .collect()
+}
+
+/// The watts asked for `effort` (1..=10).
+#[uniffi::export]
+pub fn exercise_power_target(rider: RiderProfile, effort: u8) -> PowerTarget {
+    ex::power_target(&ex::RiderProfile::from(rider).clamped(), effort).into()
+}
+
+/// The rider's FTP in watts: their own, or the estimate from level and weight (for "Estimated ≈ 188 W").
+#[uniffi::export]
+pub fn exercise_rider_ftp(rider: RiderProfile) -> u16 {
+    ex::RiderProfile::from(rider).ftp_w()
+}
+
+/// The levels, easiest first.
+#[uniffi::export]
+pub fn exercise_rider_levels() -> Vec<RiderLevel> {
+    ex::RiderLevel::ALL.into_iter().map(Into::into).collect()
+}
+
+/// Pounds for a weight in kg (whole pounds): what an app shows when the console reads mph.
+#[uniffi::export]
+pub fn exercise_kg_to_lb(kg: f32) -> u16 {
+    ex::kg_to_lb(kg)
+}
+
+/// Kilograms (one decimal) for a weight in pounds: the weight is always stored in kg.
+#[uniffi::export]
+pub fn exercise_lb_to_kg(lb: f32) -> f32 {
+    ex::lb_to_kg(lb)
+}
+
 /// A target ready to show: `value` with `min`..`max` in `unit`, and the cadence it came from.
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
 pub struct ShownTarget {
@@ -330,7 +472,16 @@ pub fn exercise_calibrate(console: ConsoleUnit, rpm: u16, speed: f32) -> Option<
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ExerciseSettings {
     pub show_entry: bool,
-    pub beginner_mode: bool,
+    /// Who rides: level (the caps and the FTP estimate), weight and an optional FTP. Replaces `beginner_mode`.
+    pub rider: RiderProfile,
+    /// The app asked "who are you?" once; true when the rider answered.
+    #[uniffi(default = false)]
+    pub rider_asked: bool,
+    /// What the ride screen shows big.
+    pub ride_big_number: BigNumber,
+    /// The course speed shows by the rider on the mountain and on the TV.
+    #[uniffi(default = true)]
+    pub show_course_speed: bool,
     pub default_preset: PresetId,
     /// 10..=90 in steps of 5.
     pub ride_minutes: u16,
@@ -417,7 +568,10 @@ impl From<ex::ExerciseSettings> for ExerciseSettings {
     fn from(s: ex::ExerciseSettings) -> Self {
         Self {
             show_entry: s.show_entry,
-            beginner_mode: s.beginner_mode,
+            rider: s.rider.into(),
+            rider_asked: s.rider_asked,
+            ride_big_number: s.ride_big_number.into(),
+            show_course_speed: s.show_course_speed,
             default_preset: s.default_preset.into(),
             ride_minutes: s.ride_minutes,
             cadence_tolerance_rpm: s.cadence_tolerance_rpm,
@@ -467,7 +621,10 @@ impl From<ExerciseSettings> for ex::ExerciseSettings {
     fn from(s: ExerciseSettings) -> Self {
         Self {
             show_entry: s.show_entry,
-            beginner_mode: s.beginner_mode,
+            rider: s.rider.into(),
+            rider_asked: s.rider_asked,
+            ride_big_number: s.ride_big_number.into(),
+            show_course_speed: s.show_course_speed,
             default_preset: s.default_preset.into(),
             ride_minutes: s.ride_minutes,
             cadence_tolerance_rpm: s.cadence_tolerance_rpm,
@@ -532,7 +689,8 @@ pub fn exercise_settings_to_json(settings: ExerciseSettings) -> String {
 /// their defaults.
 #[uniffi::export]
 pub fn exercise_settings_from_json(json: String) -> ExerciseSettings {
-    serde_json::from_str::<ex::ExerciseSettings>(&json).unwrap_or_default().clamped().into()
+    // the core migrates the old `beginner_mode` (false = medium) before reading
+    serde_json::from_str::<serde_json::Value>(&json).map(ex::from_json_value).unwrap_or_default().into()
 }
 
 // ------------------------------------------------------------------ workout
@@ -781,16 +939,16 @@ impl From<RideRequest> for ex::RideRequest {
     }
 }
 
-/// A style at a length, with the beginner caps when the settings ask for them.
+/// A style at a length, with the caps of the rider's level.
 #[uniffi::export]
 pub fn exercise_preset(style: PresetId, minutes: u16, settings: ExerciseSettings) -> RideWorkout {
     ex::preset(style.into(), minutes, &settings.into()).into()
 }
 
-/// The workout with the beginner caps applied (the same workout when `beginner_mode` is off).
+/// The workout with the caps of `settings.rider.level` applied (the same workout for an advanced rider).
 #[uniffi::export]
-pub fn exercise_beginner_caps(workout: RideWorkout, settings: ExerciseSettings) -> RideWorkout {
-    ex::beginner_caps(&workout.into(), &settings.into()).into()
+pub fn exercise_level_caps(workout: RideWorkout, settings: ExerciseSettings) -> RideWorkout {
+    ex::level_caps(&workout.into(), &settings.into()).into()
 }
 
 /// An empty request: the settings' style and length, no wish.
@@ -1022,6 +1180,8 @@ pub struct RideNext {
     pub shown: ShownTarget,
     /// The knob position of the next part's starting effort; `None` when the bike's levels are unknown.
     pub level: Option<u8>,
+    /// The power of the next part's starting effort (W).
+    pub power_w: u16,
     pub seconds: u32,
 }
 
@@ -1083,15 +1243,17 @@ pub struct RideRecap {
     /// About this far (one decimal): km, or miles when `miles`.
     pub distance: f32,
     pub miles: bool,
-    /// The distance uses the bike's calibration (else a typical bike's).
-    pub calibrated: bool,
     pub average_rpm: u16,
+    /// The average power asked for over the time ridden (W; 0 when nothing was).
+    pub average_w: u16,
 }
 
-/// The recap of `workout` after `elapsed_s` seconds on `bike`: parts done and about how far.
+/// The recap of `workout` after `elapsed_s` seconds for `rider` on `bike`: parts done, about how far on the
+/// course, the average power.
 #[uniffi::export]
-pub fn exercise_recap(workout: RideWorkout, bike: BikeProfile, elapsed_s: u32) -> RideRecap {
-    let r = ex::recap(&ex::Workout::from(workout), &ex::BikeProfile::from(bike).clamped(), elapsed_s);
+pub fn exercise_recap(workout: RideWorkout, bike: BikeProfile, rider: RiderProfile, elapsed_s: u32) -> RideRecap {
+    let rider = ex::RiderProfile::from(rider).clamped();
+    let r = ex::recap(&ex::Workout::from(workout), &ex::BikeProfile::from(bike).clamped(), &rider, elapsed_s);
     RideRecap {
         completed: r.completed,
         elapsed_s: r.elapsed_s,
@@ -1102,8 +1264,8 @@ pub fn exercise_recap(workout: RideWorkout, bike: BikeProfile, elapsed_s: u32) -
         sprints_done: r.sprints_done,
         distance: r.distance,
         miles: r.miles,
-        calibrated: r.calibrated,
         average_rpm: r.average_rpm,
+        average_w: r.average_w,
     }
 }
 
@@ -1143,6 +1305,10 @@ pub struct RideView {
     pub max_rpm: u16,
     /// The target in the bike's unit (km/h once calibrated): what the ring shows.
     pub shown: ShownTarget,
+    /// The power to hold now: the big number when the rider chose watts.
+    pub power: PowerTarget,
+    /// The virtual course now: grade, speed and distance.
+    pub course: CourseView,
     /// The bike's knob position for `effort`; `None` when its levels are unknown.
     pub level: Option<u8>,
     /// How many positions the knob has (0 when `level` is `None`), for "6/8".
@@ -1184,6 +1350,8 @@ impl From<ex::RideView> for RideView {
             min_rpm: v.range.min_rpm,
             max_rpm: v.range.max_rpm,
             shown: v.shown.into(),
+            power: v.power.into(),
+            course: v.course.into(),
             level: v.level,
             level_count: v.level_count,
             step: v.step.map(|s| StepView { index: s.index, count: s.count, effort: s.effort, next_in_s: s.next_in_s }),
@@ -1208,6 +1376,7 @@ impl From<ex::RideView> for RideView {
                 target_rpm: n.target_rpm,
                 shown: n.shown.into(),
                 level: n.level,
+                power_w: n.power_w,
                 seconds: n.seconds,
             }),
             pulse: RidePulse {
@@ -1231,20 +1400,27 @@ pub struct ExerciseRide {
     plan: Arc<ex::RidePlan>,
     /// The rider's bike: targets in its console's unit, efforts as knob positions.
     bike: ex::BikeProfile,
+    /// The rider: the watts and the course speed.
+    rider: ex::RiderProfile,
 }
 
 #[uniffi::export]
 impl ExerciseRide {
-    /// `bike` `None` = no bike set up (targets in RPM, no levels). A swap or a changed bike: make a new one.
-    #[uniffi::constructor(default(bike = None))]
-    pub fn new(plan: RidePlan, bike: Option<BikeProfile>) -> Arc<Self> {
-        Arc::new(Self { plan: Arc::new(plan.into()), bike: bike.map(Into::into).unwrap_or_default() })
+    /// `bike` `None` = no bike set up (targets in RPM, no levels); `rider` `None` = the default rider (beginner,
+    /// 75 kg). A swap or a changed bike or rider: make a new one.
+    #[uniffi::constructor(default(bike = None, rider = None))]
+    pub fn new(plan: RidePlan, bike: Option<BikeProfile>, rider: Option<RiderProfile>) -> Arc<Self> {
+        Arc::new(Self {
+            plan: Arc::new(plan.into()),
+            bike: bike.map(Into::into).unwrap_or_default(),
+            rider: rider.map(|r| ex::RiderProfile::from(r).clamped()).unwrap_or_default(),
+        })
     }
 
     /// What the screen shows at `queue_index` (the playing song of the ride's queue) and `position_ms`
     /// (its position). Pure: a paused player gives the same view.
     pub fn view(&self, queue_index: u32, position_ms: u64, now_ms: u64) -> RideView {
-        ex::RideClock::view_on(&self.plan, &self.bike, queue_index as usize, position_ms, now_ms).into()
+        ex::RideClock::view_on(&self.plan, &self.bike, &self.rider, queue_index as usize, position_ms, now_ms).into()
     }
 
     /// The parts of the ride for [`TvSession::parts`] (the mountain's colours).
@@ -1259,7 +1435,8 @@ impl ExerciseRide {
 
     /// The cues of the view still to come, as `(at_ms, kind)` on the view's clock.
     pub fn schedule(&self, queue_index: u32, position_ms: u64, now_ms: u64) -> Vec<CueAt> {
-        let view = ex::RideClock::view_on(&self.plan, &self.bike, queue_index as usize, position_ms, now_ms);
+        let view =
+            ex::RideClock::view_on(&self.plan, &self.bike, &self.rider, queue_index as usize, position_ms, now_ms);
         ex::schedule(&view).into_iter().map(|(at_ms, kind)| CueAt { at_ms, kind: kind.into() }).collect()
     }
 }
@@ -1294,16 +1471,18 @@ pub fn exercise_preview_window(duration_ms: u64) -> PreviewWindow {
 }
 
 /// [`ExerciseRide::view`] without keeping the plan (converts it every call: prefer the object).
-#[uniffi::export(default(bike = None))]
+#[uniffi::export(default(bike = None, rider = None))]
 pub fn exercise_ride_view(
     plan: RidePlan,
     queue_index: u32,
     position_ms: u64,
     now_ms: u64,
     bike: Option<BikeProfile>,
+    rider: Option<RiderProfile>,
 ) -> RideView {
     let bike = bike.map(Into::into).unwrap_or_default();
-    ex::RideClock::view_on(&ex::RidePlan::from(plan), &bike, queue_index as usize, position_ms, now_ms).into()
+    let rider = rider.map(|r| ex::RiderProfile::from(r).clamped()).unwrap_or_default();
+    ex::RideClock::view_on(&ex::RidePlan::from(plan), &bike, &rider, queue_index as usize, position_ms, now_ms).into()
 }
 
 /// A cue as a mono 16-bit WAV file's bytes (the app writes it once and plays it with `SoundPool`).
@@ -1525,6 +1704,12 @@ pub struct TvText {
     /// "Resistance +1 · 2 of 3" once a resistance step has started, else empty.
     #[uniffi(default = "")]
     pub step: String,
+    /// "≈ 150 W" (the power to hold); empty when the cadence is the big number.
+    #[uniffi(default = "")]
+    pub power: String,
+    /// "31 km/h" or "19 mph" (the course speed); empty when the rider turned it off.
+    #[uniffi(default = "")]
+    pub speed: String,
 }
 
 /// A part of the ride under the TV's mountain.
@@ -1593,6 +1778,10 @@ pub struct RideTvView {
     pub hot_points: Vec<HotPoint>,
     /// How the TV draws the rider on the mountain.
     pub course_rider: CourseRider,
+    /// What the page shows big (a server older than this field reads as watts, with no `ride.course`: draw RPM).
+    pub big_number: BigNumber,
+    /// The course speed shows by the rider.
+    pub show_speed: bool,
     /// A ride runs and its music is paused.
     pub paused: bool,
     /// The 3-2-1 digit showing when the position was sampled (0 = none).
@@ -1621,12 +1810,16 @@ impl From<ex::RideTvView> for RideTvView {
                 next: v.text.next,
                 unit: v.text.unit,
                 step: v.text.step,
+                power: v.text.power,
+                speed: v.text.speed,
             },
             pulse_style: v.pulse_style.into(),
             course_look: v.course_look.into(),
             course_summits: v.course_summits,
             hot_points: v.hot_points.into_iter().map(Into::into).collect(),
             course_rider: v.course_rider.into(),
+            big_number: v.big_number.into(),
+            show_speed: v.show_speed,
             paused: v.paused,
             countdown_s: v.countdown_s,
             lyrics: v.lyrics.map(Into::into),
@@ -1714,6 +1907,15 @@ pub struct TvSession {
     /// Big messages in the middle of the ride (`ride_callouts`).
     #[uniffi(default = true)]
     pub callouts: bool,
+    /// What the TV shows big (`None` = watts, the default).
+    #[uniffi(default = None)]
+    pub big_number: Option<BigNumber>,
+    /// The course speed shows by the rider on the TV.
+    #[uniffi(default = true)]
+    pub show_speed: bool,
+    /// The course speed reads in mph (the rider's console does).
+    #[uniffi(default = false)]
+    pub miles: bool,
 }
 
 /// The ride TV server: the page, `/ride.json` and the mDNS announcement. One per app.
@@ -1766,6 +1968,9 @@ impl ExerciseTv {
                 hot_points: session.hot_points.into_iter().map(Into::into).collect(),
                 course_rider: session.course_rider.map(Into::into).unwrap_or_default(),
                 callouts: session.callouts,
+                big_number: session.big_number.map(Into::into).unwrap_or_default(),
+                show_speed: session.show_speed,
+                miles: session.miles,
             });
         }
     }
@@ -1774,7 +1979,7 @@ impl ExerciseTv {
     pub fn publish(&self, ride: Arc<ExerciseRide>, queue_index: u32, position_ms: u64, now_ms: u64, playing: bool) {
         if let Some(server) = lock(&self.server).as_ref() {
             server.publish(
-                ex::RideClock::view_on(&ride.plan, &ride.bike, queue_index as usize, position_ms, now_ms),
+                ex::RideClock::view_on(&ride.plan, &ride.bike, &ride.rider, queue_index as usize, position_ms, now_ms),
                 playing,
             );
         }
@@ -2114,14 +2319,14 @@ mod tests {
             ..ex::RidePlan::default()
         };
         let bike = BikeProfile { console: ConsoleUnit::Kph, resistance_levels: 8, kph_per_rpm: 0.25 };
-        let ride = ExerciseRide::new(plan.clone().into(), Some(bike));
+        let ride = ExerciseRide::new(plan.clone().into(), Some(bike), None);
         let view = ride.view(0, 150_000, 0);
         assert_eq!(view.shown.unit, TargetUnit::Kph);
         assert_eq!((view.effort, view.level), (7, Some(6)), "the second level of the climb, as a knob position");
         assert_eq!(view.step.map(|s| (s.index, s.count)), Some((2, 3)));
         assert_eq!(ride.hot_points().len(), 2);
         // no bike given: RPM and no step of levels
-        let plain = ExerciseRide::new(plan.into(), None).view(0, 150_000, 0);
+        let plain = ExerciseRide::new(plan.into(), None, None).view(0, 150_000, 0);
         assert_eq!(plain.shown.unit, TargetUnit::Rpm);
     }
 
@@ -2136,11 +2341,43 @@ mod tests {
 
     #[test]
     fn settings_json_round_trips_and_garbage_gives_the_defaults() {
-        let custom = ExerciseSettings { beginner_mode: false, tv_audio: TvAudio::Phone, ..exercise_default_settings() };
+        let custom = ExerciseSettings {
+            rider: RiderProfile { level: RiderLevel::Advanced, weight_kg: 82.0, ftp_w: 250 },
+            ride_big_number: BigNumber::Cadence,
+            tv_audio: TvAudio::Phone,
+            ..exercise_default_settings()
+        };
         assert_eq!(exercise_settings_from_json(exercise_settings_to_json(custom.clone())), custom);
         assert_eq!(exercise_settings_from_json("not json".into()), exercise_default_settings());
         assert_eq!(exercise_settings_from_json("{}".into()), exercise_default_settings());
         assert_eq!(exercise_settings_from_json(r#"{"tv_port": 3}"#.into()).tv_port, 1024);
+        // an old file: `beginner_mode: false` reads as the medium level
+        let old = exercise_settings_from_json(r#"{"beginner_mode": false}"#.into());
+        assert_eq!(old.rider.level, RiderLevel::Medium);
+        assert_eq!(exercise_default_settings().rider.level, RiderLevel::Beginner);
+        assert!(!old.rider_asked && old.show_course_speed);
+    }
+
+    #[test]
+    fn power_and_the_course_cross_the_boundary() {
+        let rider = RiderProfile { weight_kg: 75.0, level: RiderLevel::Medium, ftp_w: 0 };
+        assert_eq!(exercise_rider_ftp(rider), 188);
+        assert_eq!(exercise_rider_ftp(RiderProfile { ftp_w: 300, ..rider }), 300);
+        let t = exercise_power_target(rider, 5);
+        assert_eq!((t.watts, t.min_w, t.max_w), (150, 140, 160));
+        assert_eq!(exercise_rider_levels(), [RiderLevel::Beginner, RiderLevel::Medium, RiderLevel::Advanced]);
+        assert_eq!((exercise_kg_to_lb(75.0), exercise_lb_to_kg(165.0)), (165, 74.8));
+        let workout: RideWorkout = ex::preset(ex::PresetId::Classic, 30, &ex::ExerciseSettings::default()).into();
+        let parts = exercise_course_parts(workout.clone(), rider);
+        assert_eq!(parts.len(), workout.segments.len());
+        assert!(parts.iter().all(|p| p.power_w > 0 && p.speed_kph > 0.0));
+        let recap = exercise_recap(
+            workout,
+            BikeProfile { console: ConsoleUnit::None, resistance_levels: 8, kph_per_rpm: 0.0 },
+            rider,
+            99_999,
+        );
+        assert!(recap.completed && recap.distance > 5.0 && recap.average_w > 100, "{recap:?}");
     }
 
     #[test]
@@ -2185,12 +2422,12 @@ mod tests {
 
     #[test]
     fn the_view_comes_from_the_core_clock() {
-        let ride = ExerciseRide::new(plan(), None);
+        let ride = ExerciseRide::new(plan(), None, None);
         let v = ride.view(0, 30_000, 5);
         assert_eq!((v.segment_index, v.kind, v.finished), (0, SegmentKind::WarmUp, false));
         assert_eq!(v.pulse.source, PulseSource::SongBeat);
         assert!(v.marker.elevation >= 0.0 && v.total_s > 0);
-        assert_eq!(v, exercise_ride_view(plan(), 0, 30_000, 5, None));
+        assert_eq!(v, exercise_ride_view(plan(), 0, 30_000, 5, None, None));
         assert!(ride.view(99, 0, 0).finished);
         // the countdown of the first change is listed, later than now
         let near_end = u64::from(v.segment_seconds) * 1000 - 1_500;
@@ -2228,7 +2465,7 @@ mod tests {
         let url = tv.clone().start(0, "Ride".into(), false, "en".into()).await.unwrap();
         assert!(url.starts_with("http://") && tv.is_running());
         let port = tv.port().unwrap();
-        let ride = ExerciseRide::new(plan(), None);
+        let ride = ExerciseRide::new(plan(), None, None);
         tv.begin(TvSession {
             title: "T".into(),
             profile: ride.plan.profile.iter().copied().map(Into::into).collect(),
@@ -2241,6 +2478,9 @@ mod tests {
             hot_points: ride.hot_points(),
             course_rider: None,
             callouts: true,
+            big_number: None,
+            show_speed: true,
+            miles: false,
         });
         tv.publish(ride, 0, 12_000, 1, true);
         let body = reqwest_get(port).await;

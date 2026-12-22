@@ -277,7 +277,7 @@ private enum class SettingsPage(val title: Int, val icon: ImageVector, val secti
         Icons.AutoMirrored.Rounded.DirectionsBike,
         SettingsSection.SOUND,
         listOf(
-            R.string.ex_title, R.string.ex_keywords, R.string.ex_set_entry, R.string.ex_set_beginner, R.string.ex_set_style,
+            R.string.ex_title, R.string.ex_keywords, R.string.ex_set_entry, R.string.ex_set_level, R.string.ex_set_weight, R.string.ex_set_ftp, R.string.ex_set_big_number, R.string.ex_set_course_speed, R.string.ex_set_style,
             R.string.ex_set_minutes, R.string.ex_set_sources, R.string.ex_set_tolerance, R.string.ex_set_half_time,
             R.string.ex_set_double_time, R.string.ex_set_explicit, R.string.ex_set_budget, R.string.ex_set_cues,
             R.string.ex_set_cue_volume, R.string.ex_set_countdown, R.string.ex_set_notice, R.string.ex_set_click,

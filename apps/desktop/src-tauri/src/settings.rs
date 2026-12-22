@@ -856,10 +856,28 @@ mod tests {
         assert_eq!(wild.exercise.ride_minutes, 90);
         assert_eq!(wild.exercise.tv_port, 1024);
         assert_eq!(wild.exercise.tv_audio, TvAudio::Phone);
-        assert!(wild.exercise.tv_enabled && wild.exercise.beginner_mode, "missing fields keep their defaults");
+        assert!(wild.exercise.tv_enabled, "what the file says is read");
+        assert_eq!(wild.exercise.rider, ExerciseSettings::default().rider, "missing fields keep their defaults");
         let json = serde_json::to_value(&wild).unwrap();
         assert_eq!(json["exercise"]["tv_audio"], "phone");
         assert_eq!(json["exercise"]["tv_window_fullscreen"], true);
+    }
+
+    #[test]
+    fn the_old_beginner_mode_becomes_the_rider_level() {
+        use homefi_core::exercise::RiderLevel;
+        let level = |json: &str| serde_json::from_str::<DesktopSettings>(json).unwrap().exercise.rider.level;
+        assert_eq!(level(r#"{"exercise":{"beginner_mode":false}}"#), RiderLevel::Medium);
+        assert_eq!(level(r#"{"exercise":{"beginner_mode":true}}"#), RiderLevel::Beginner);
+        assert_eq!(level(r#"{"exercise":{}}"#), RiderLevel::Beginner);
+        assert_eq!(level(r#"{"exercise":{"beginner_mode":false,"rider":{"level":"advanced"}}}"#), RiderLevel::Advanced);
+        let json = serde_json::to_value(
+            serde_json::from_str::<DesktopSettings>(r#"{"exercise":{"beginner_mode":false}}"#).unwrap(),
+        )
+        .unwrap();
+        assert!(json["exercise"].get("beginner_mode").is_none(), "the old key is gone once saved");
+        assert_eq!(json["exercise"]["rider"]["level"], "medium");
+        assert_eq!(json["exercise"]["rider_asked"], false);
     }
 
     #[test]

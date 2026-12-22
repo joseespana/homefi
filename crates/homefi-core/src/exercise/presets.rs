@@ -1,4 +1,4 @@
-//! The ride styles, at any length, and the beginner caps.
+//! The ride styles, at any length, and the caps of each rider level.
 //!
 //! A style is a warm-up, a main cycle that repeats as often as the length asks, and a cool-down. The
 //! warm-up and cool-down keep sane shares of the ride (15 % and 12 %, within limits); each cycle splits
@@ -10,6 +10,7 @@ use super::model::{
     Workout, WorkoutOrigin, MAX_EFFORT, MAX_RIDE_MINUTES, MAX_STEPS, MIN_RIDE_MINUTES, MIN_STEP_SECONDS,
     WORKOUT_FORMAT_VERSION,
 };
+use super::power::RiderLevel;
 use super::settings::ExerciseSettings;
 use crate::playlist::new_id;
 
@@ -24,13 +25,26 @@ const MIN_COOL_DOWN_S: u32 = 90;
 const MAX_COOL_DOWN_S: u32 = 420;
 const MAX_CYCLES: u32 = 6;
 
-/// Beginner caps (see `docs/EXERCISE_PLAN.md`).
-pub const BEGINNER_MIN_RPM: u16 = 60;
-pub const BEGINNER_MAX_RPM: u16 = 110;
-pub const BEGINNER_MAX_EFFORT: u8 = 8;
-pub const BEGINNER_MAX_WORK_S: u32 = 30;
-/// Rest is at least this many times the work.
-pub const BEGINNER_REST_FACTOR: u32 = 2;
+/// What a rider level may be asked (see `docs/EXERCISE_PLAN.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LevelCaps {
+    /// Cadence limits (RPM) of any target.
+    pub rpm: (u16, u16),
+    pub max_effort: u8,
+    /// Longest sprint work phase (s).
+    pub max_work_s: u32,
+    /// A sprint's rest is at least this many times its work.
+    pub rest_factor: u32,
+}
+
+/// The caps of `level`; `None` for the advanced rider: only the model's own limits.
+pub fn caps(level: RiderLevel) -> Option<LevelCaps> {
+    match level {
+        RiderLevel::Beginner => Some(LevelCaps { rpm: (60, 110), max_effort: 8, max_work_s: 30, rest_factor: 2 }),
+        RiderLevel::Medium => Some(LevelCaps { rpm: (55, 120), max_effort: 9, max_work_s: 45, rest_factor: 1 }),
+        RiderLevel::Advanced => None,
+    }
+}
 
 /// A part of a style.
 struct Block {
@@ -176,7 +190,7 @@ fn cycle(blocks: &[Block], cycle_s: u32) -> Vec<Segment> {
 }
 
 /// `style` at `minutes` (rounded to 5 and kept in 10..=90): warm-up, the main cycle repeated, cool-down,
-/// with the beginner caps applied when `settings.beginner_mode`. Total length is the request exactly,
+/// with the caps of `settings.rider.level` applied. Total length is the request exactly,
 /// give or take a few seconds of snapping.
 pub fn preset(style_id: PresetId, minutes: u16, settings: &ExerciseSettings) -> Workout {
     let minutes = round_minutes(minutes.clamp(MIN_RIDE_MINUTES, MAX_RIDE_MINUTES));
@@ -208,7 +222,7 @@ pub fn preset(style_id: PresetId, minutes: u16, settings: &ExerciseSettings) -> 
         origin: WorkoutOrigin::Preset { preset: style_id },
     }
     .sanitized();
-    beginner_caps(&workout, settings)
+    level_caps(&workout, settings)
 }
 
 /// The efforts of a climb split in `levels` equal parts: consecutive, the last one above the nominal effort
@@ -252,30 +266,29 @@ pub fn apply_climb_steps(segments: &mut [Segment], levels: u8) {
     }
 }
 
-/// The workout with the beginner caps applied (a copy; nothing when `beginner_mode` is off): cadence
-/// 60..110, standing (and jumps) never under 60 RPM, sprint work at most 30 s with at least twice the
-/// rest, effort at most 8. A sprint block keeps its length, with fewer rounds if the longer rest asks for it.
-pub fn beginner_caps(workout: &Workout, settings: &ExerciseSettings) -> Workout {
-    if !settings.beginner_mode {
+/// The workout with the caps of the rider's level applied (a copy; nothing for the advanced level): the
+/// level's cadence limits (standing and jumps never under their floor), sprint work at most its limit with at
+/// least its rest factor, effort at most its top. A sprint block keeps its length, with fewer rounds if the
+/// longer rest asks for it.
+pub fn level_caps(workout: &Workout, settings: &ExerciseSettings) -> Workout {
+    let Some(caps) = caps(settings.rider.level) else {
         return workout.clone();
-    }
+    };
+    let (floor, ceiling) = caps.rpm;
     let mut out = workout.clone();
     for seg in &mut out.segments {
         let range = seg.cadence();
-        let floor = BEGINNER_MIN_RPM;
-        let (min_rpm, max_rpm) =
-            (range.min_rpm.clamp(floor, BEGINNER_MAX_RPM), range.max_rpm.clamp(floor, BEGINNER_MAX_RPM));
+        let (min_rpm, max_rpm) = (range.min_rpm.clamp(floor, ceiling), range.max_rpm.clamp(floor, ceiling));
         seg.target = Target::Cadence { min_rpm, max_rpm };
-        seg.effort = Effort(seg.effort.get().min(BEGINNER_MAX_EFFORT));
+        seg.effort = Effort(seg.effort.get().min(caps.max_effort));
         for step in &mut seg.steps {
-            step.effort = Effort(step.effort.get().min(BEGINNER_MAX_EFFORT));
+            step.effort = Effort(step.effort.get().min(caps.max_effort));
         }
         if let Some(iv) = &mut seg.interval {
-            iv.work_s = iv.work_s.min(BEGINNER_MAX_WORK_S);
-            iv.rest_s = iv.rest_s.max(iv.work_s * BEGINNER_REST_FACTOR);
+            iv.work_s = iv.work_s.min(caps.max_work_s);
+            iv.rest_s = iv.rest_s.max(iv.work_s * caps.rest_factor);
             let rest = iv.rest_cadence;
-            iv.rest_cadence =
-                RpmRange::new(rest.min_rpm.clamp(floor, BEGINNER_MAX_RPM), rest.max_rpm.clamp(floor, BEGINNER_MAX_RPM));
+            iv.rest_cadence = RpmRange::new(rest.min_rpm.clamp(floor, ceiling), rest.max_rpm.clamp(floor, ceiling));
         }
     }
     // the longer rest may not fit as many rounds: lower them, give the left-over time to the interval's rest
@@ -297,16 +310,17 @@ pub(crate) fn assert_valid(w: &Workout, settings: &ExerciseSettings) {
         if let Some(iv) = seg.interval {
             assert!(iv.total_s() <= seg.seconds, "{:?} rounds must fit", seg.kind);
         }
-        if settings.beginner_mode {
-            assert!(r.min_rpm >= BEGINNER_MIN_RPM && r.max_rpm <= BEGINNER_MAX_RPM, "{:?} cadence {r:?}", seg.kind);
-            assert!(seg.effort.get() <= BEGINNER_MAX_EFFORT);
-            assert!(seg.steps.iter().all(|s| s.effort.get() <= BEGINNER_MAX_EFFORT));
+        if let Some(caps) = caps(settings.rider.level) {
+            let (floor, ceiling) = caps.rpm;
+            assert!(r.min_rpm >= floor && r.max_rpm <= ceiling, "{:?} cadence {r:?}", seg.kind);
+            assert!(seg.effort.get() <= caps.max_effort);
+            assert!(seg.steps.iter().all(|s| s.effort.get() <= caps.max_effort));
             if seg.position.is_standing() {
-                assert!(r.min_rpm >= BEGINNER_MIN_RPM);
+                assert!(r.min_rpm >= floor);
             }
             if let Some(iv) = seg.interval {
-                assert!(iv.work_s <= BEGINNER_MAX_WORK_S);
-                assert!(iv.rest_s >= BEGINNER_REST_FACTOR * iv.work_s);
+                assert!(iv.work_s <= caps.max_work_s);
+                assert!(iv.rest_s >= caps.rest_factor * iv.work_s);
             }
         }
     }
@@ -315,6 +329,7 @@ pub(crate) fn assert_valid(w: &Workout, settings: &ExerciseSettings) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::exercise::power::RiderProfile;
 
     const LENGTHS: [u16; 6] = [10, 20, 25, 47, 60, 90];
 
@@ -389,13 +404,13 @@ mod tests {
         }
         .sanitized();
         let on = ExerciseSettings::default();
-        let capped = beginner_caps(&wild, &on);
+        let capped = level_caps(&wild, &on);
         assert_valid(&capped, &on);
         let iv = capped.segments[1].interval.unwrap();
         assert_eq!((iv.work_s, iv.rest_s), (30, 60));
         assert_eq!(capped.segments[0].cadence(), RpmRange::new(60, 110));
-        let off = ExerciseSettings { beginner_mode: false, ..on };
-        assert_eq!(beginner_caps(&wild, &off), wild);
+        let off = ExerciseSettings { rider: RiderProfile { level: RiderLevel::Advanced, ..on.rider }, ..on };
+        assert_eq!(level_caps(&wild, &off), wild);
         let free = preset(PresetId::Intervals, 30, &off);
         assert!(free.segments.iter().any(|s| s.effort.get() == 9), "sprints are all out without the caps");
     }
@@ -442,16 +457,45 @@ mod tests {
     }
 
     #[test]
-    fn beginner_caps_cap_the_steps() {
+    fn level_caps_cap_the_steps() {
         let mut segs = [climb(SegmentKind::StandingClimb, 300, 9)];
         apply_climb_steps(&mut segs, 3);
         assert_eq!(segs[0].steps[1].effort, Effort(10));
         let w = Workout { segments: segs.to_vec(), ..Workout::default() }.sanitized();
         let on = ExerciseSettings::default();
-        let capped = beginner_caps(&w, &on);
-        assert!(capped.segments[0].steps.iter().all(|s| s.effort.get() <= BEGINNER_MAX_EFFORT));
+        let capped = level_caps(&w, &on);
+        assert!(capped.segments[0].steps.iter().all(|s| s.effort.get() <= 8));
         assert_valid(&capped, &on);
-        let off = ExerciseSettings { beginner_mode: false, ..on };
-        assert_eq!(beginner_caps(&w, &off).segments[0].steps[1].effort, Effort(10));
+        let off = ExerciseSettings { rider: RiderProfile { level: RiderLevel::Advanced, ..on.rider }, ..on };
+        assert_eq!(level_caps(&w, &off).segments[0].steps[1].effort, Effort(10));
+    }
+
+    #[test]
+    fn level_caps_per_level() {
+        let sprint = Segment {
+            kind: SegmentKind::Sprint,
+            seconds: 360,
+            target: Target::Cadence { min_rpm: 110, max_rpm: 130 },
+            effort: Effort(10),
+            interval: Some(Interval { work_s: 60, rest_s: 40, rounds: 3, rest_cadence: RpmRange::new(40, 70) }),
+            ..Segment::default()
+        };
+        let w = Workout { segments: vec![sprint], ..Workout::default() }.sanitized();
+        let with =
+            |level| ExerciseSettings { rider: RiderProfile { level, ..RiderProfile::default() }, ..Default::default() };
+        let beginner = level_caps(&w, &with(RiderLevel::Beginner));
+        assert_eq!(beginner.segments[0].effort, Effort(8));
+        let iv = beginner.segments[0].interval.unwrap();
+        assert_eq!((iv.work_s, iv.rest_s), (30, 60));
+        assert_valid(&beginner, &with(RiderLevel::Beginner));
+        let medium = level_caps(&w, &with(RiderLevel::Medium));
+        assert_eq!(medium.segments[0].effort, Effort(9), "medium may go to 9");
+        assert_eq!(medium.segments[0].cadence(), RpmRange::new(110, 120));
+        let iv = medium.segments[0].interval.unwrap();
+        assert_eq!((iv.work_s, iv.rest_s), (45, 45), "work up to 45 s with a rest as long as the work");
+        assert_eq!(iv.rest_cadence, RpmRange::new(55, 70));
+        assert_valid(&medium, &with(RiderLevel::Medium));
+        assert_eq!(level_caps(&w, &with(RiderLevel::Advanced)), w, "advanced is untouched");
+        assert_eq!(caps(RiderLevel::Advanced), None);
     }
 }

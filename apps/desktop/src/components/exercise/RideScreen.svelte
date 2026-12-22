@@ -4,6 +4,7 @@
   // next (the card) and where we are (the mountain). Dark whatever the theme when the setting says so.
   import { STEP_CHIP_MS, clock, courseText, effortWord, partsOf, positionIcon, positionLabel, shownLabel, stepChipText, zoneName, zoneVar } from "../../lib/exercise-api";
   import { exercise } from "../../lib/exercise.svelte";
+  import { courseText as courseSpeedText, wattsRange } from "../../lib/rider";
   import Cover from "../Cover.svelte";
   import Icon from "../Icon.svelte";
   import Spinner from "../Spinner.svelte";
@@ -32,8 +33,14 @@
   const timer = $derived(view ? (view.interval ? view.interval.phase_remaining_s : view.remaining_s) : 0);
   const lastPart = $derived(!!view && view.segment_index >= view.segment_count - 1);
   const label = $derived(view ? courseText(parts, view.total_s, view.segment_index, view.elapsed_s) : "Course");
+  const miles = $derived(s.bike.console === "mph");
+  const bigNumber = $derived(view?.power && view.power.watts > 0 ? s.ride_big_number : "cadence");
+  /** The pill on the map: the speed and the grade the watts give on the course. */
+  const speedPill = $derived(s.show_course_speed && view?.course ? courseSpeedText(view.course, miles) : "");
   const rpmLabel = $derived(
-    view ? (view.shown && view.shown.unit !== "rpm" ? `Target ${shownLabel(view.shown, view.target_rpm)}, about ${view.target_rpm} RPM` : `Target ${view.target_rpm} RPM`) : "",
+    view?.power && bigNumber === "watts"
+      ? `Hold about ${view.power.watts} watts, ${wattsRange(view.power)}, at about ${view.target_rpm} RPM`
+      : view ? (view.shown && view.shown.unit !== "rpm" ? `Target ${shownLabel(view.shown, view.target_rpm)}, about ${view.target_rpm} RPM` : `Target ${view.target_rpm} RPM`) : "",
   );
 
   // the resistance-step chip: shown for a few seconds after each step (the "resistance" cue sounds with it)
@@ -159,8 +166,8 @@
             <span>Round {view.interval.round} / {view.interval.rounds}</span>
           </div>
         {/if}
-        <PulseRing {view} pulseStyle={s.pulse_style} offsetMs={s.pulse_offset_ms} playing={exercise.playing} countdown={exercise.countdown} color={work ? "var(--z-sprint)" : color} label={rpmLabel} />
-        <p class="pace">Pedal when the ring closes.</p>
+        <PulseRing {view} pulseStyle={s.pulse_style} offsetMs={s.pulse_offset_ms} playing={exercise.playing} countdown={exercise.countdown} color={work ? "var(--z-sprint)" : color} label={rpmLabel} {bigNumber} />
+        <p class="pace">{bigNumber === "watts" ? "Turn the resistance until you hold the watts. Pedal when the ring closes." : "Pedal when the ring closes."}</p>
       </div>
 
       <div class="right">
@@ -168,7 +175,7 @@
         <div class="timer" role="timer" aria-live="off" aria-label="{effortWord(view.effort)} part, {clock(timer)} left">{clock(timer)}</div>
         {#if view.interval}<small class="sub">{clock(view.remaining_s)} left in this part</small>{/if}
         {#if view.next}
-          <NextCard next={view.next} notice={view.notice} soonIn={view.remaining_s} />
+          <NextCard next={view.next} notice={view.notice} soonIn={view.remaining_s} {bigNumber} />
         {:else}
           <div class="last">Last part. Almost there.</div>
         {/if}
@@ -204,6 +211,7 @@
         >
           <Icon name={s.ride_karaoke ? "mountain" : "mic"} size={20} />
         </button>
+        {#if speedPill}<span class="speed" aria-label="Course speed and grade: {speedPill}">{speedPill}</span>{/if}
         {#if chip}<span class="chip" role="status" aria-live="polite"><Icon name="up" size={16} />{chip}</span>{/if}
       </div>
       <div class="prog">
@@ -528,6 +536,24 @@
     white-space: nowrap;
     pointer-events: none;
     animation: ex-chip 0.15s ease-out;
+  }
+  /* the course speed: over the mountain, top right (no layout space) */
+  .speed {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: var(--r-pill);
+    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface) 80%, transparent);
+    font-size: 14px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
   }
   @keyframes ex-chip {
     from {

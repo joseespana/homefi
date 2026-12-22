@@ -465,7 +465,7 @@ final class RideSession {
     }
 
     private func finish(_ plan: RidePlan, elapsedS: Int, completed: Bool, marker: ProfilePoint? = nil) {
-        let recap = exerciseRecap(workout: plan.workout, bike: current.bike, elapsedS: UInt32(max(elapsedS, 0)))
+        let recap = exerciseRecap(workout: plan.workout, bike: current.bike, rider: current.rider, elapsedS: UInt32(max(elapsedS, 0)))
         loop?.cancel()
         loop = nil
         dropSwap()
@@ -482,7 +482,7 @@ final class RideSession {
     private func setPlan(_ newPlan: RidePlan) {
         plan = newPlan
         planVersion += 1
-        ride = ExerciseRide(plan: newPlan, bike: current.bike)
+        ride = ExerciseRide(plan: newPlan, bike: current.bike, rider: current.rider)
     }
 
     private func song(ofItem itemIndex: Int) -> Int {

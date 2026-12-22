@@ -17,6 +17,12 @@ import com.perseusoft.homefi.ui.exercise.RideProblem
 import com.perseusoft.homefi.ui.exercise.decadeLabel
 import com.perseusoft.homefi.ui.exercise.labelRes
 import com.perseusoft.homefi.ui.exercise.rideLine
+import com.perseusoft.homefi.ui.exercise.usesMiles
+import com.perseusoft.homefi.ui.exercise.weightRangeShown
+import com.perseusoft.homefi.ui.exercise.weightShown
+import com.perseusoft.homefi.ui.exercise.weightText
+import com.perseusoft.homefi.ui.exercise.weightToKg
+import com.perseusoft.homefi.core.RiderLevel
 import com.perseusoft.homefi.ui.exercise.toggleDecade
 import com.perseusoft.homefi.ui.exercise.toggleGenre
 import androidx.compose.foundation.layout.Arrangement
@@ -87,6 +93,13 @@ import com.perseusoft.homefi.ui.playlists.languageTag
 /** Minutes the length row steps through. */
 private val MINUTES = (10..90 step 5).toList()
 private val FORM_WIDTH = 640.dp
+
+/** Weights the D-pad steps through, every [WEIGHT_STEP] in the unit shown (kg or lb). */
+private const val WEIGHT_STEP = 5
+private fun weightChoices(miles: Boolean): List<Int> {
+    val range = weightRangeShown(miles)
+    return (range.first..range.last).filter { it % WEIGHT_STEP == 0 }
+}
 private val CHIP_HEIGHT = 34.dp
 
 /** Saved rides listed on the TV (the phone has the rest). */
@@ -144,6 +157,21 @@ fun TvRideSetup(entryKey: Int, onExit: () -> Unit) {
                     stringResource(R.string.ex_taste_popularity), stringResource(popularity.labelRes()), Popularity.entries.size,
                     Popularity.entries.indexOf(popularity), Modifier.tvLeftToDrawer(),
                 ) { i -> session.updateTaste { it.copy(popularity = Popularity.entries[i]) } }
+                // who rides sets the watts of every part; saved right away like the phone's rider chip
+                val rider = settings.rider
+                val levels = RiderLevel.entries
+                ValueLine(
+                    stringResource(R.string.tv_rider_level), stringResource(rider.level.labelRes()), levels.size,
+                    levels.indexOf(rider.level), Modifier.tvLeftToDrawer(),
+                ) { i -> app.settings.setExercise(settings.copy(rider = rider.copy(level = levels[i]), riderAsked = true)) }
+                val miles = settings.usesMiles()
+                val weights = remember(miles) { weightChoices(miles) }
+                val shownWeight = weightShown(rider.weightKg, miles)
+                val weightIndex = nearestIndex(weights, shownWeight)
+                ValueLine(
+                    stringResource(R.string.tv_rider_weight), weightText(weights[weightIndex], miles), weights.size, weightIndex,
+                    Modifier.tvLeftToDrawer(),
+                ) { i -> app.settings.setExercise(settings.copy(rider = rider.copy(weightKg = weightToKg(weights[i], miles)), riderAsked = true)) }
                 ChipGroup(stringResource(R.string.ex_music)) {
                     Genre.entries.forEachIndexed { i, genre ->
                         TvPill(
@@ -390,6 +418,7 @@ private fun RideDone(state: RideUi.Finished, session: com.perseusoft.homefi.play
         stringResource(R.string.ex_stat_distance) to recapDistance(recap),
         stringResource(R.string.ex_stat_parts) to stringResource(R.string.ex_stat_parts_value, recap.partsDone.toInt(), recap.partsTotal.toInt()),
         stringResource(R.string.ex_stat_cadence) to stringResource(R.string.ex_stat_cadence_value, recap.averageRpm.toInt()),
+        stringResource(R.string.ex_stat_power) to stringResource(R.string.ex_stat_power_value, recap.averageW.toInt()),
         stringResource(R.string.ex_stat_climbs) to "${recap.climbsDone}",
         stringResource(R.string.ex_stat_sprints) to "${recap.sprintsDone}",
     )
@@ -410,7 +439,7 @@ private fun RideDone(state: RideUi.Finished, session: com.perseusoft.homefi.play
             TvPill(stringResource(R.string.tv_train_done), session::leave, height = 38.dp)
         }
         Text(
-            stringResource(if (recap.calibrated) R.string.ex_recap_note else R.string.ex_recap_note_typical) + " " + stringResource(R.string.ex_guide),
+            stringResource(R.string.ex_recap_note) + " " + stringResource(R.string.ex_guide),
             style = TvType.secondary, color = look.ink3,
         )
     }
